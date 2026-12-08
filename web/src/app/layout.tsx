@@ -1,27 +1,36 @@
 import type { Metadata } from "next";
-import { Inter, Inter_Tight, JetBrains_Mono } from "next/font/google";
+import { DM_Sans, JetBrains_Mono } from "next/font/google";
 import type { ReactNode } from "react";
-import { Header } from "@/components/Header";
-import { Providers } from "./providers";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const interTight = Inter_Tight({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-inter-tight", display: "swap" });
-const jetbrains = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-jetbrains", display: "swap" });
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-dm-sans",
+  display: "swap",
+});
+
+const jetbrains = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-jetbrains",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: { default: "Aevum Starter Kit", template: "%s · Aevum Starter Kit" },
-  description: "Build and test stablecoin payments on QDay Aevum testnet.",
+  title: {
+    default: "Kyrin — Programmable virtual cards and merchant settlement on QDay",
+    template: "%s · Kyrin",
+  },
+  description:
+    "Accept stablecoin payments from humans and AI agents with one Charge API. Fund a non-custodial Treasury, issue scoped virtual cards with on-chain limits, and settle without gas tokens on QDay.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${interTight.variable} ${jetbrains.variable}`}>
-      <body>
-        <Providers>
-          <Header />
-          {children}
-        </Providers>
+    <html lang="en" className={`${dmSans.variable} ${jetbrains.variable}`}>
+      <body className="min-h-screen bg-white text-[#111318] antialiased selection:bg-[#FFF0CE] selection:text-[#111318]">
+        {children}
       </body>
     </html>
   );
