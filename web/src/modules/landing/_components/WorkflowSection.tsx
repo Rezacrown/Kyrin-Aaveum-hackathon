@@ -15,7 +15,6 @@ export function WorkflowSection() {
   const stagePanelRef = useRef<HTMLDivElement>(null);
   const activeStep = WORKFLOW_STEPS[activeIndex];
 
-  // Auto-cycle active step with GSAP progress bar animation
   useEffect(() => {
     const bar = progressBarRef.current;
     if (!bar) return;
@@ -48,7 +47,6 @@ export function WorkflowSection() {
     };
   }, [activeIndex, paused]);
 
-  // Crisp transition whenever active step changes
   useEffect(() => {
     const panel = stagePanelRef.current;
     if (!panel) return;
@@ -90,13 +88,13 @@ export function WorkflowSection() {
           <button
             type="button"
             onClick={() => setPaused((p) => !p)}
-            className="cursor-pointer rounded-full border border-[#E5E7EB] bg-white px-4 py-2 font-mono text-[12px] text-[#4F5666] transition-colors hover:border-[#CFD5E0] hover:text-[#111318]"
+            className="cursor-pointer rounded-full border border-[#E5E7EB] bg-white px-4 py-2 font-mono text-[12px] text-[#4F5666] transition-colors hover:border-[#D5DBE3] hover:bg-[#FFFCEB] hover:text-[#111318]"
           >
             {paused ? "Resume tour" : "Pause tour"}
           </button>
         </div>
 
-        {/* 4-Column Interactive Tab Bar with GSAP Golden Progress Line */}
+        {/* 4-Column Interactive Tab Bar with Crisp Ink Progress Line over #FFF3B7 track */}
         <div
           role="tablist"
           aria-label="Kyrin payment lifecycle steps"
@@ -113,7 +111,9 @@ export function WorkflowSection() {
                 onClick={() => setActiveIndex(idx)}
                 className={cn(
                   "relative flex cursor-pointer flex-col items-start gap-1 border-b border-[#E5E7EB] px-4 py-5 text-left transition-colors focus-visible:outline-none sm:px-5",
-                  isActive ? "bg-white text-[#111318]" : "text-[#878E9E] hover:text-[#4F5666]"
+                  isActive
+                    ? "bg-[#FFFCEB]/75 text-[#111318]"
+                    : "text-[#878E9E] hover:bg-white/60 hover:text-[#4F5666]"
                 )}
               >
                 <span className="font-mono text-[11px] tabular-nums">
@@ -124,22 +124,25 @@ export function WorkflowSection() {
                 </span>
                 {isActive && (
                   <span
-                    ref={progressBarRef}
                     aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-[2px] origin-left bg-[#FFBA35]"
-                  />
+                    className="absolute inset-x-0 bottom-0 h-[2px] bg-[#FFF3B7]"
+                  >
+                    <span
+                      ref={progressBarRef}
+                      className="block h-full w-full origin-left bg-[#181B22]"
+                    />
+                  </span>
                 )}
               </button>
             );
           })}
         </div>
 
-        {/* Stage Panel: Bespoke Editorial Kyrin Illustration + Concrete Technical Breakdown */}
+        {/* Stage Panel */}
         <div
           ref={stagePanelRef}
           className="mt-6 grid grid-cols-1 items-center gap-8 rounded-[24px] border border-[#E8EBEF] bg-white p-6 sm:p-10 lg:grid-cols-12 lg:gap-12"
         >
-          {/* Left: Editorial Text & Protocol Trace */}
           <div className="flex flex-col items-start lg:col-span-6">
             <span className="font-mono text-[12px] text-[#878E9E]">
               STEP {activeStep.index} / 04
@@ -151,7 +154,6 @@ export function WorkflowSection() {
               {activeStep.description}
             </p>
 
-            {/* Concrete Protocol Spec Box */}
             <div className="mt-8 w-full border-t border-[#EAECEE] pt-5">
               <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#878E9E]">
                 Contract &amp; API Surface
@@ -162,8 +164,7 @@ export function WorkflowSection() {
             </div>
           </div>
 
-          {/* Right: Crisp Editorial Isometric Kyrin Illustration */}
-          <div className="relative flex items-center justify-center rounded-[20px] border border-[#F0F2F5] bg-[#FAFAFA] p-6 sm:p-10 lg:col-span-6">
+          <div className="relative flex items-center justify-center rounded-[20px] border border-[#EFE9D2]/80 bg-[#FFFCEB]/55 p-6 sm:p-10 lg:col-span-6">
             <img
               src={activeStep.illustration}
               alt={activeStep.illustrationAlt}

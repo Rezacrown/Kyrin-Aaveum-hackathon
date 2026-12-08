@@ -6,7 +6,7 @@
   --font-body: var(--font-dm-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Kyrin Editorial Fintech Palette (Full Light Editorial) */
+  /* Kyrin Full-Light Editorial Palette (Sunlit Warm Cream Accents) */
   --color-paper: #FFFFFF;
   --color-surface: #FAFAFA;
   --color-mist: #F6F7F9;
@@ -16,11 +16,13 @@
   --color-ink: #111318;
   --color-ink-secondary: #4F5666;
   --color-ink-muted: #878E9E;
+  --color-charcoal: #181B22;
 
-  --color-charcoal: #222630;
-  --color-gold: #FFBA35;
-  --color-gold-deep: #D9900B;
-  --color-gold-soft: #FFF4D6;
+  /* Refined Light-Yellow / Warm Paper Palette (User-defined) */
+  --color-cream-50: #FFFCEB;
+  --color-cream-100: #FFF7D1;
+  --color-cream-200: #FFF3B7;
+  --color-cream-line: #EFE7C8;
 
   --color-settled: #15803D;
   --color-declined: #B91C1C;
@@ -46,6 +48,51 @@
     font-family: var(--font-display);
     text-wrap: balance;
   }
+}
+
+/* Whisper-soft sunlit background washes leaning toward pure white */
+.kyrin-sunlit-hero {
+  background-image: radial-gradient(
+    ellipse 78% 58% at 50% 0%,
+    #FFFCEB 0%,
+    rgba(255, 247, 209, 0.55) 36%,
+    rgba(255, 255, 255, 0) 78%
+  );
+}
+
+.kyrin-sunlit-band {
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 252, 235, 0.72) 0%,
+    rgba(255, 255, 255, 0.96) 100%
+  );
+}
+
+/* Tactile paper-ink editorial text highlight (deep charcoal ink on pale butter paper stroke) */
+.kyrin-paper-highlight {
+  position: relative;
+  display: inline;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  color: #181B22;
+  font-weight: 500;
+  padding: 0.01em 0.24em 0.04em;
+  border-radius: 6px;
+  background-color: #FFF3B7;
+  background-image:
+    linear-gradient(104deg, rgba(255, 252, 235, 0.45) 0%, rgba(255, 243, 183, 0.92) 45%, rgba(255, 247, 209, 0.78) 100%),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)' opacity='0.06'/%3E%3C/svg%3E");
+  box-shadow: inset 0 -1px 0 rgba(212, 195, 130, 0.45);
+}
+
+.kyrin-paper-highlight-soft {
+  display: inline-block;
+  color: #181B22;
+  font-weight: 500;
+  padding: 0.14em 0.5em;
+  border-radius: 5px;
+  background-color: #FFF7D1;
+  box-shadow: inset 0 0 0 1px rgba(235, 223, 175, 0.75);
 }
 
 /* Architectural hairline dot pattern for 3D card & UI preview stages */

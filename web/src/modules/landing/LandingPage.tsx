@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { ArchitectureSection } from "./_components/ArchitectureSection";
 import { BentoShowcaseSection } from "./_components/BentoShowcaseSection";
+import { CardNarrativeSection } from "./_components/CardNarrativeSection";
 import { DevelopersAndFeesSection } from "./_components/DevelopersAndFeesSection";
 import { ClosingAndFooter, FaqSection } from "./_components/FaqAndFooter";
 import { GuardrailsSection } from "./_components/GuardrailsSection";
@@ -21,6 +22,7 @@ export function LandingPage() {
       <LandingNavbar />
       <main>
         <HeroSection />
+        <CardNarrativeSection />
         <WorkflowSection />
         <ArchitectureSection />
         <BentoShowcaseSection />

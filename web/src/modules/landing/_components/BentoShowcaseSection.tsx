@@ -156,7 +156,9 @@ export function BentoShowcaseSection() {
               </li>
               <li className="flex items-center justify-between gap-3 text-[#4F5666]">
                 <span>2. Sign CardSpendIntent</span>
-                <span className="text-[#D9900B]">0.50 tUSD8</span>
+                <span className="kyrin-paper-highlight-soft font-mono text-[11px]">
+                  0.50 tUSD8
+                </span>
               </li>
               <li className="flex items-center justify-between gap-3 text-[#111318]">
                 <span>3. CardVault.settleCharge</span>

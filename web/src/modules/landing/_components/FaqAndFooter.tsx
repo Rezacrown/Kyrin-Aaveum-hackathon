@@ -24,7 +24,7 @@ export function FaqSection() {
     >
       <div className="mx-auto max-w-[1220px] px-5 sm:px-8">
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
-          {/* Left Sticky Column with Editorial Monoline Mascot Integrated Organically */}
+          {/* Left Sticky Editorial Column */}
           <div className="lg:col-span-5">
             <div className="lg:sticky lg:top-28">
               <p className="font-mono text-[12px] uppercase tracking-[0.14em] text-[#878E9E]">
@@ -37,15 +37,6 @@ export function FaqSection() {
                 Direct answers on custody, on-chain limits, agent keys, and
                 QDay&apos;s post-quantum upgrade path.
               </p>
-
-              {/* Editorial mascot integrated directly on clean canvas (zero clunky sticker frame) */}
-              <div className="mt-10 hidden lg:block">
-                <img
-                  src="/brand/illustrations/mascot.png"
-                  alt="Editorial line-art illustration of Kyrin goose mascot holding a virtual card"
-                  className="h-56 w-auto object-contain"
-                />
-              </div>
             </div>
           </div>
 
@@ -87,17 +78,17 @@ export function ClosingAndFooter() {
 
   return (
     <>
-      {/* Editorial Kinetic Closing CTA */}
-      <section className="bg-white py-24 text-center sm:py-32">
-        <div className="mx-auto max-w-[780px] px-5 sm:px-8">
+      {/* Editorial Kinetic Closing CTA with Tactile Paper-Ink Text Highlight */}
+      <section className="kyrin-sunlit-band bg-white py-24 text-center sm:py-32">
+        <div className="mx-auto max-w-[820px] px-5 sm:px-8">
           <p className="font-mono text-[12px] uppercase tracking-[0.14em] text-[#878E9E]">
             Built for QDay Aevum · Chain 44005
           </p>
-          <h2 className="mt-4 font-display text-[38px] font-normal leading-[1.06] tracking-[-0.04em] text-[#111318] sm:text-[56px]">
+          <h2 className="mt-4 font-display text-[38px] font-normal leading-[1.12] tracking-[-0.04em] text-[#111318] sm:text-[56px]">
             Move stablecoins{" "}
             <span
               key={CLOSING_KINETIC_WORDS[wordIdx]}
-              className="inline-block text-[#D9900B] transition-opacity duration-300"
+              className="kyrin-paper-highlight inline-block"
             >
               {CLOSING_KINETIC_WORDS[wordIdx]}
             </span>
@@ -124,8 +115,8 @@ export function ClosingAndFooter() {
         </div>
       </section>
 
-      {/* Full-Light Architectural Footer with Oversized Cropped Wordmark */}
-      <footer className="relative overflow-hidden border-t border-[#EAECEE] bg-[#FAFAFA]">
+      {/* Full-Light Architectural Footer with Soft Cream Wash & Oversized Cropped Wordmark */}
+      <footer className="relative overflow-hidden border-t border-[#EAECEE] bg-gradient-to-b from-[#FFFCEB]/45 via-[#FAFAFA] to-[#FAFAFA]">
         <div className="mx-auto max-w-[1220px] px-5 pb-8 pt-16 sm:px-8 sm:pt-20">
           <div className="grid grid-cols-1 gap-12 md:grid-cols-12">
             <div className="md:col-span-5">

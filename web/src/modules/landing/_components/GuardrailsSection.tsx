@@ -112,13 +112,13 @@ export function GuardrailsSection() {
           </div>
 
           {/* Right: Interactive Scoped Virtual Card Rule Inspector */}
-          <div className="rounded-[24px] border border-[#D5DBE3] bg-white p-6 sm:p-8 lg:col-span-7">
+          <div className="rounded-[24px] border border-[#EAE0B8]/80 bg-gradient-to-b from-[#FFFCEB]/65 via-white to-white p-6 sm:p-8 lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#D9900B]">
+                <p className="kyrin-paper-highlight-soft font-mono text-[11px] uppercase tracking-[0.1em]">
                   With Kyrin CardVault · Interactive Rule Check
                 </p>
-                <h3 className="mt-1.5 font-display text-[22px] font-normal tracking-[-0.025em] text-[#111318]">
+                <h3 className="mt-2.5 font-display text-[22px] font-normal tracking-[-0.025em] text-[#111318]">
                   Scoped Agent Card · Max 1.00 tUSD8 / tx
                 </h3>
               </div>

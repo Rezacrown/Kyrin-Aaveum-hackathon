@@ -40,6 +40,14 @@ export function useLandingAnimations(rootRef: RefObject<HTMLDivElement | null>) 
         clearProps: "transform,opacity",
       });
 
+      gsap.to("[data-hero-mascot]", {
+        y: -7,
+        duration: 3,
+        ease: "sine.inOut",
+        yoyo: true,
+        repeat: -1,
+      });
+
       // 2. Scroll-scrubbed kinetic editorial statement
       const statementWords = gsap.utils.toArray<HTMLElement>(
         "[data-statement-word]"

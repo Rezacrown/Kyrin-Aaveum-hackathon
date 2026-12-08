@@ -34,14 +34,49 @@ export interface FaqEntry {
   answer: string;
 }
 
+export interface CardNarrativeItem {
+  id: "human" | "agent" | "treasury";
+  index: string;
+  title: string;
+  spec: string;
+  description: string;
+}
+
 export const NAV_LINKS = [
+  { label: "Cards", href: "#cards" },
   { label: "Workflow", href: "#workflow" },
   { label: "Architecture", href: "#architecture" },
   { label: "Guardrails", href: "#guardrails" },
   { label: "Developers", href: "#developers" },
-  { label: "Fees", href: "#fees" },
   { label: "FAQ", href: "#faq" },
 ] as const;
+
+export const CARD_NARRATIVE_ITEMS: CardNarrativeItem[] = [
+  {
+    id: "human",
+    index: "01",
+    title: "Human Card",
+    spec: "25 / tx · 100 / day",
+    description:
+      "Issued for founders, contractors, or ops subscriptions. Approves verified Hosted Checkout links via Privy with 0 tQDAY gas and instant freeze.",
+  },
+  {
+    id: "agent",
+    index: "02",
+    title: "Agent Card",
+    spec: "HTTP 402 · Zero-custody",
+    description:
+      "Pairs a client-generated KYRIN_AGENT_KEY with strict per-call, daily, and merchant allowlist caps so AI agents pay APIs safely without touching your main key.",
+  },
+  {
+    id: "treasury",
+    index: "03",
+    title: "Shared Treasury",
+    spec: "Non-custodial CardVault",
+    description:
+      "All tUSD8 stays pooled under your own address in CardVault. Withdraw directly on-chain any time without relying on Kyrin servers.",
+  },
+];
 
 export const WORKFLOW_STEPS: WorkflowStep[] = [
   {

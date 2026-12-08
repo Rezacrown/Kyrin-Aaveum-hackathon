@@ -186,7 +186,8 @@ X-Kyrin-Chain: 44005
                 Transparent Fee Protocol
               </p>
               <h2 className="mt-3 font-display text-[32px] font-normal leading-[1.08] tracking-[-0.035em] text-[#111318] sm:text-[44px]">
-                0.50% flat, shown before you sign.
+                <span className="kyrin-paper-highlight">0.50% flat,</span> shown
+                before you sign.
               </h2>
               <p className="mt-4 text-[16px] leading-[1.65] text-[#4F5666]">
                 Merchants receive 100% of their subtotal. The additive platform
@@ -195,7 +196,7 @@ X-Kyrin-Chain: 44005
               </p>
             </div>
 
-            <div className="rounded-[24px] border border-[#E8EBEF] bg-[#FAFAFA] p-6 sm:p-8 lg:col-span-7">
+            <div className="rounded-[24px] border border-[#EFE9D2] bg-gradient-to-b from-[#FFFCEB]/75 via-[#FAFAFA] to-[#FAFAFA] p-6 sm:p-8 lg:col-span-7">
               <div className="flex items-baseline justify-between border-b border-[#EAECEE] pb-5">
                 <span className="font-mono text-[12px] uppercase tracking-[0.12em] text-[#878E9E]">
                   Example Settlement Breakdown
