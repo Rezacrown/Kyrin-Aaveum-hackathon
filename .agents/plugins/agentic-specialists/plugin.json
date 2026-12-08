@@ -1,0 +1,6 @@
+{
+  "name": "agentic-specialists",
+  "displayName": "Agentic Specialists",
+  "version": "1.0.0",
+  "description": "Composable core specialist subagents for multi-session engineering workflows."
+}
