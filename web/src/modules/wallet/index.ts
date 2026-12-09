@@ -1,0 +1,1 @@
+export { WalletWorkspace } from "./WalletWorkspace";

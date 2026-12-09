@@ -320,12 +320,12 @@ export const CLOSING_KINETIC_WORDS = [
 
 export const FOOTER_COLUMNS = [
   {
-    heading: "Product",
+    heading: "App",
     links: [
-      { label: "Workflow", href: "#workflow" },
-      { label: "Architecture", href: "#architecture" },
-      { label: "Guardrails", href: "#guardrails" },
-      { label: "Fees", href: "#fees" },
+      { label: "Wallet", href: "/wallet" },
+      { label: "Merchant Console", href: "/merchant" },
+      { label: "Money Flow", href: "/activity" },
+      { label: "Demo Checkout", href: "/pay/chg_demo_pro_api" },
     ],
   },
   {

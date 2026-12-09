@@ -30,7 +30,7 @@ const TabsTrigger = React.forwardRef<
     ref={ref}
     data-slot="tabs-trigger"
     className={cn(
-      "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-[#5C6476] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFBA35] data-[state=active]:bg-white data-[state=active]:text-[#1B1F27] data-[state=active]:border data-[state=active]:border-[#E6E9F0]",
+      "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-[#4F5666] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181B22]/25 data-[state=active]:border data-[state=active]:border-[#E5E7EB] data-[state=active]:bg-white data-[state=active]:text-[#111318]",
       className
     )}
     {...props}

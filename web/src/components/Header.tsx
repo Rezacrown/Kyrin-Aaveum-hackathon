@@ -11,7 +11,7 @@ import { useNetwork } from "@/lib/network";
 const links = [
   { href: "/", label: "Setup" },
   { href: "/checkout", label: "Checkout" },
-  { href: "/activity", label: "Activity" },
+  { href: "/starter-activity", label: "Activity" },
   { href: "/docs", label: "Docs" },
 ];
 

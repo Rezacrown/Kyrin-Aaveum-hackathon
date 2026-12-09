@@ -80,7 +80,7 @@ export function HeroSection() {
               <a href="#cards">Explore virtual cards</a>
             </Button>
             <Button asChild variant="outline" size="lg">
-              <Link href="/docs">Read Aevum docs</Link>
+              <Link href="/wallet">Open App</Link>
             </Button>
           </div>
         </div>
