@@ -30,22 +30,43 @@ export function useLandingAnimations(rootRef: RefObject<HTMLDivElement | null>) 
     }
 
     const ctx = gsap.context(() => {
-      // 1. Crisp Hero typographic rise
+      // 1. Crisp Hero typographic rise + layered mascot entrance & depth parallax
+      gsap.from("[data-hero-mascot-wrap]", {
+        y: 26,
+        scale: 0.96,
+        opacity: 0,
+        duration: 0.9,
+        ease: "power3.out",
+        clearProps: "transform,opacity",
+      });
+
       gsap.from("[data-hero-line]", {
-        y: 36,
+        y: 32,
         opacity: 0,
         duration: 0.85,
+        delay: 0.08,
         stagger: 0.09,
         ease: "power4.out",
         clearProps: "transform,opacity",
       });
 
       gsap.to("[data-hero-mascot]", {
-        y: -7,
-        duration: 3,
+        y: -6,
+        duration: 3.2,
         ease: "sine.inOut",
         yoyo: true,
         repeat: -1,
+      });
+
+      gsap.to("[data-hero-mascot-wrap]", {
+        y: 42,
+        ease: "none",
+        scrollTrigger: {
+          trigger: "[data-hero-section]",
+          start: "top top",
+          end: "bottom top",
+          scrub: 0.7,
+        },
       });
 
       // 2. Scroll-scrubbed kinetic editorial statement
