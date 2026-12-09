@@ -30,20 +30,19 @@ export function useLandingAnimations(rootRef: RefObject<HTMLDivElement | null>) 
     }
 
     const ctx = gsap.context(() => {
-      // 1. Crisp Hero typographic rise + layered mascot entrance & depth parallax
+      // 1. Crisp Hero entrance + gentle breathing float & subtle depth parallax
       gsap.from("[data-hero-mascot-wrap]", {
-        y: 26,
-        scale: 0.96,
+        y: 22,
         opacity: 0,
-        duration: 0.9,
+        duration: 0.85,
         ease: "power3.out",
         clearProps: "transform,opacity",
       });
 
       gsap.from("[data-hero-line]", {
-        y: 32,
+        y: 28,
         opacity: 0,
-        duration: 0.85,
+        duration: 0.8,
         delay: 0.08,
         stagger: 0.09,
         ease: "power4.out",
@@ -51,7 +50,7 @@ export function useLandingAnimations(rootRef: RefObject<HTMLDivElement | null>) 
       });
 
       gsap.to("[data-hero-mascot]", {
-        y: -6,
+        y: -5,
         duration: 3.2,
         ease: "sine.inOut",
         yoyo: true,
@@ -59,7 +58,7 @@ export function useLandingAnimations(rootRef: RefObject<HTMLDivElement | null>) 
       });
 
       gsap.to("[data-hero-mascot-wrap]", {
-        y: 42,
+        y: 34,
         ease: "none",
         scrollTrigger: {
           trigger: "[data-hero-section]",
