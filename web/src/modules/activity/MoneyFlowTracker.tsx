@@ -1,6 +1,7 @@
 "use client";
 
-import { KyrinLedgerIcon } from "@/components/icons/KyrinIcons";
+import Link from "next/link";
+import { KyrinArrowRightIcon } from "@/components/icons/KyrinUiIcons";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonBlock } from "@/components/ui/skeleton";
@@ -33,8 +34,8 @@ export function MoneyFlowTracker() {
   if (!hydrated || loading) {
     return (
       <div className="space-y-6">
-        <SkeletonBlock className="h-24" />
-        <SkeletonBlock className="h-32" />
+        <SkeletonBlock className="h-16" />
+        <SkeletonBlock className="h-28" />
         <SkeletonBlock className="h-64" />
       </div>
     );
@@ -44,16 +45,16 @@ export function MoneyFlowTracker() {
     return (
       <EmptyState
         illustration="/brand/illustrations/ledger.png"
-        illustrationAlt="Editorial illustration of Kyrin Money Flow ledger"
-        title="Sign in with Privy to view Money Flow"
-        description="Inspect every Treasury deposit, card settlement, and guardrail rejection in plain language."
+        illustrationAlt="Kyrin personal transaction history"
+        title="Sign in to view your Personal Transactions"
+        description="Track every balance deposit, outgoing Human or AI Agent card payment, and blocked spending attempt."
         action={
           <Button
             type="button"
             variant="charcoal"
             onClick={() => void signIn("email")}
           >
-            Sign in with Email (Privy Mock)
+            Sign in with Privy
           </Button>
         }
       />
@@ -61,26 +62,30 @@ export function MoneyFlowTracker() {
   }
 
   return (
-    <div className="space-y-8">
-      <section className="rounded-[28px] border border-[#EFE9D2] bg-gradient-to-b from-[#FFFCEB]/80 via-white to-white p-6 sm:p-9">
-        <div className="flex items-center gap-2.5">
-          <KyrinLedgerIcon size={20} />
-          <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#4F5666]">
-            Unified Audit Trail · Treasury → Card → Merchant
-          </span>
+    <div className="space-y-7">
+      {/* Header with crystal-clear Personal vs Merchant context */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-[28px] font-medium tracking-[-0.03em] text-[#111318]">
+            Transactions
+          </h1>
+          <p className="mt-1 text-[14px] text-[#4F5666]">
+            Your personal balance deposits, withdrawals, outgoing virtual card spending, and blocked attempts.
+          </p>
         </div>
 
-        <h1 className="mt-3 font-display text-[34px] font-normal leading-[1.1] tracking-[-0.035em] text-[#111318] sm:text-[42px]">
-          Money Flow Tracker
-        </h1>
-        <p className="mt-2.5 max-w-[560px] text-[14.5px] leading-[1.6] text-[#4F5666]">
-          Every Treasury movement, settled Human or Agent HTTP 402 payment, and
-          blocked guardrail attempt with plain-language explanations.
-        </p>
-      </section>
+        <Link
+          href="/merchant/analytics"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#EAECEE] bg-[#FAFAFA] px-3.5 py-1.5 text-[12.5px] font-medium text-[#4F5666] transition-colors hover:border-[#E6DBA8] hover:bg-[#FFFCEB] hover:text-[#111318]"
+        >
+          <span>Looking for Merchant sales income?</span>
+          <KyrinArrowRightIcon size={13} />
+        </Link>
+      </div>
 
       <FlowSummaryStrip
         settledVolumeBaseUnits={summary.settledVolumeBaseUnits}
+        depositedVolumeBaseUnits={summary.depositedVolumeBaseUnits}
         declinedCount={summary.declinedCount}
         humanCount={summary.humanCount}
         agentCount={summary.agentCount}

@@ -507,17 +507,17 @@ export function CardDetailWorkspace({ cardId }: { cardId: string }) {
         </div>
       </div>
 
-      {/* Card-Scoped Money Flow History */}
+      {/* Card-Scoped Transaction History */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-[18px] font-medium text-[#111318]">
-            Card Activity ({cardHistory.length})
+            Card Transactions ({cardHistory.length})
           </h2>
           <Link
-            href={`/activity?cardId=${card.id}`}
+            href={`/transactions?cardId=${card.id}`}
             className="text-[13px] font-medium text-[#4F5666] hover:text-[#111318]"
           >
-            Inspect in Money Flow →
+            Inspect in Transactions →
           </Link>
         </div>
 

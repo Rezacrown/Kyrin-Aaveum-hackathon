@@ -211,34 +211,73 @@ export function KyrinLogOutIcon({ size = 16, className, ...props }: KyrinIconPro
   );
 }
 
+export function KyrinAnalyticsIcon({ size = 18, className, ...props }: KyrinIconProps) {
+  return (
+    <svg {...uiProps(size, className)} {...props}>
+      <path d="M4 19.5h16" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <rect x="6" y="12.5" width="3" height="7" rx="1" fill="#FFFCEB" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="11" y="8.5" width="3" height="11" rx="1" fill="#FFF3B7" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="16" y="5" width="3" height="14.5" rx="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+const TOKEN_ICON_MAP: Record<string, string> = {
+  tUSD8: "/tokens/tusd8.svg",
+  USD8: "/tokens/usd8.svg",
+  USDC: "/tokens/usdc.svg",
+  USDT: "/tokens/usdt.svg",
+  DAI: "/tokens/dai.svg",
+};
+
+const NETWORK_ICON_MAP: Record<string, string> = {
+  "qday-aevum": "/networks/qday.svg",
+  "qday-mainnet": "/networks/qday.svg",
+  ethereum: "/networks/ethereum.svg",
+  base: "/networks/base.svg",
+  arbitrum: "/networks/arbitrum.svg",
+};
+
 export function KyrinTokenMark({
   symbol,
   size = 20,
+  className,
 }: {
   symbol: string;
   size?: number;
+  className?: string;
 }) {
-  const isTusd = symbol === "tUSD8" || symbol === "USD8";
-  const isUsdc = symbol === "USDC";
-  const bg = isTusd ? "#FFF3B7" : isUsdc ? "#EFF6FF" : "#ECFDF5";
-  const stroke = isTusd ? "#181B22" : isUsdc ? "#1D4ED8" : "#047857";
-
+  const src = TOKEN_ICON_MAP[symbol] ?? "/tokens/tusd8.svg";
   return (
-    <svg
+    <img
+      src={src}
+      alt={`${symbol} token logo`}
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <circle cx="12" cy="12" r="10" fill={bg} stroke={stroke} strokeWidth="1.5" />
-      <path
-        d="M12 6.8v10.4M14.8 9.2c0-1.1-1.2-1.8-2.8-1.8s-2.8.7-2.8 1.8c0 2.2 5.6 1.2 5.6 3.6 0 1.2-1.2 2-2.8 2s-2.8-.8-2.8-2"
-        stroke={stroke}
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-    </svg>
+      style={{ width: size, height: size }}
+      className={cn("shrink-0 rounded-full object-contain select-none", className)}
+    />
+  );
+}
+
+export function KyrinNetworkMark({
+  networkId,
+  size = 18,
+  className,
+}: {
+  networkId: string;
+  size?: number;
+  className?: string;
+}) {
+  const src = NETWORK_ICON_MAP[networkId] ?? "/networks/qday.svg";
+  return (
+    <img
+      src={src}
+      alt={`${networkId} network logo`}
+      width={size}
+      height={size}
+      style={{ width: size, height: size }}
+      className={cn("shrink-0 rounded-full object-contain select-none", className)}
+    />
   );
 }

@@ -12,6 +12,7 @@ import {
   KyrinVirtualCardIcon,
 } from "@/components/icons/KyrinIcons";
 import {
+  KyrinAnalyticsIcon,
   KyrinChevronDownIcon,
   KyrinChevronRightIcon,
   KyrinExternalIcon,
@@ -41,16 +42,18 @@ function renderNavIcon(id: string, active: boolean) {
   switch (id) {
     case "overview":
       return <KyrinOverviewIcon size={17} className={cls} />;
-    case "treasury":
+    case "balance":
       return <KyrinTreasuryIcon size={17} className={cls} />;
     case "cards":
       return <KyrinVirtualCardIcon size={17} className={cls} />;
-    case "activity":
+    case "transactions":
       return <KyrinLedgerIcon size={17} className={cls} />;
     case "agents":
       return <KyrinAgentIcon size={17} className={cls} />;
     case "merchant-overview":
       return <KyrinMerchantIcon size={17} className={cls} />;
+    case "merchant-analytics":
+      return <KyrinAnalyticsIcon size={17} className={cls} />;
     case "merchant-charges":
       return <KyrinLinkIcon size={16} className={cls} />;
     case "merchant-developers":

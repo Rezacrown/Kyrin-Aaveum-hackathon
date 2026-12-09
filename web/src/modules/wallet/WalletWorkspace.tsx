@@ -79,10 +79,10 @@ export function WalletWorkspace() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-[28px] font-medium tracking-[-0.03em] text-[#111318]">
-            Treasury
+            Balance
           </h1>
           <p className="mt-1 text-[14px] text-[#4F5666]">
-            One non-custodial liquidity pool backing all your programmable Virtual Cards.
+            Your shared stablecoin pool in CardVault. Deposit once, spend across all Virtual Cards, and withdraw anytime.
           </p>
         </div>
 
@@ -243,17 +243,17 @@ export function WalletWorkspace() {
         </Button>
       </div>
 
-      {/* Treasury Deposits & Withdrawals Log */}
+      {/* Deposits & Withdrawals Log */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-[18px] font-medium text-[#111318]">
-            Treasury Movements ({treasuryMovements.length})
+            Deposits &amp; Withdrawals ({treasuryMovements.length})
           </h2>
           <Link
-            href="/activity"
+            href="/transactions"
             className="text-[13px] font-medium text-[#4F5666] hover:text-[#111318]"
           >
-            All Money Flow →
+            All Transactions →
           </Link>
         </div>
 

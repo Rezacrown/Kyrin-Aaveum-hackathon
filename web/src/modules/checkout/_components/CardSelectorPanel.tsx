@@ -88,9 +88,9 @@ export function CardSelectorPanel({
 
         {cards.length === 0 ? (
           <div className="mt-6 rounded-2xl border border-[#EAECEE] bg-[#FAFAFA] p-5 text-[13.5px] text-[#4F5666]">
-            No Human Cards found in your Treasury.{" "}
+            No Human Cards found in your Balance.{" "}
             <Link
-              href="/wallet"
+              href="/cards"
               className="font-medium text-[#111318] underline underline-offset-2"
             >
               Issue a Human Card →
@@ -163,10 +163,10 @@ export function CardSelectorPanel({
               {declined.reasonHuman}
             </p>
             <Link
-              href="/activity"
+              href="/transactions"
               className="mt-2 inline-block font-mono text-[11.5px] font-medium underline underline-offset-2"
             >
-              View declined log in Money Flow →
+              View blocked attempt in Transactions →
             </Link>
           </div>
         )}

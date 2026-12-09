@@ -126,17 +126,17 @@ export function OverviewDashboard() {
       {/* Unified Hairline Bento Analytics Card (Chart.js powered, inspired by Image 6) */}
       <section className="overflow-hidden rounded-[22px] border border-[#EAECEE] bg-white">
         <div className="grid grid-cols-1 divide-y divide-[#EAECEE] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-          {/* Left: Treasury Balance + Line/Area Chart */}
+          {/* Left: Personal Balance + Line/Area Chart */}
           <div className="p-6 lg:col-span-7">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-1.5">
                   <p className="text-[13px] font-medium text-[#4F5666]">
-                    Shared Treasury Balance
+                    Shared Balance
                   </p>
                   <HelpTooltip
                     title="Pooled CardVault Balance"
-                    content="One non-custodial tUSD8 balance shared across all your active Human and Agent cards. Cards enforce spending rules without fragmenting funds."
+                    content="One non-custodial tUSD8 balance shared across all your active Human and AI Agent cards. Cards enforce spending rules without splitting funds."
                   />
                 </div>
                 <div className="mt-1.5 flex items-baseline gap-2.5">
@@ -155,7 +155,7 @@ export function OverviewDashboard() {
               <div className="flex flex-col items-end gap-2.5">
                 {/* Active + Mainnet Token Stack */}
                 <div className="flex items-center gap-1">
-                  {SETTLEMENT_TOKENS.map((t) => (
+                  {SETTLEMENT_TOKENS.slice(0, 4).map((t) => (
                     <span
                       key={t.symbol}
                       title={`${t.symbol} · ${t.networkLabel}`}
@@ -204,11 +204,11 @@ export function OverviewDashboard() {
               <div>
                 <div className="flex items-center gap-1.5">
                   <p className="text-[13px] font-medium text-[#4F5666]">
-                    Card Spend Volume
+                    Card Spending (Out)
                   </p>
                   <HelpTooltip
-                    title="Human vs. Agent Spend"
-                    content="Daily settled payments split by Hosted Checkout Human Cards and autonomous HTTP 402 Agent Cards."
+                    title="Human vs. AI Agent Spending"
+                    content="Daily outgoing payments spent from your Balance across Human Checkout cards and AI Agent HTTP 402 cards."
                   />
                 </div>
                 <div className="mt-1.5 flex items-baseline gap-2">
@@ -220,14 +220,14 @@ export function OverviewDashboard() {
                   </span>
                 </div>
                 <p className="mt-1.5 text-[12px] text-[#878E9E]">
-                  Settled volume across Human &amp; x402 rails
+                  Outgoing spend across Human &amp; x402 cards
                 </p>
               </div>
               <Link
-                href="/activity"
+                href="/transactions"
                 className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#4F5666] transition-colors hover:text-[#111318]"
               >
-                <span>View flow</span>
+                <span>Transactions</span>
                 <KyrinArrowRightIcon size={13} />
               </Link>
             </div>
@@ -343,17 +343,17 @@ export function OverviewDashboard() {
         )}
       </section>
 
-      {/* Compact Recent Money Flow */}
+      {/* Compact Recent Personal Transactions */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-4">
           <h2 className="font-display text-[19px] font-medium tracking-[-0.02em] text-[#111318]">
-            Recent Money Flow
+            Recent Personal Transactions
           </h2>
           <Link
-            href="/activity"
+            href="/transactions"
             className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4F5666] hover:text-[#111318]"
           >
-            <span>Open full ledger</span>
+            <span>All transactions</span>
             <KyrinArrowRightIcon size={14} />
           </Link>
         </div>
@@ -361,7 +361,7 @@ export function OverviewDashboard() {
         <div className="overflow-hidden rounded-2xl border border-[#EAECEE] bg-white">
           {recentFlow.length === 0 ? (
             <div className="px-6 py-8 text-center text-[13px] text-[#6B7280]">
-              No settlements or treasury movements yet.
+              No transactions or balance movements yet.
             </div>
           ) : (
             <ul className="divide-y divide-[#F0F2F5]">
@@ -379,10 +379,10 @@ export function OverviewDashboard() {
                         <StatusPill status={entry.status} />
                         <span className="truncate text-[13.5px] font-medium text-[#111318]">
                           {isDeposit
-                            ? "Treasury Deposit (EIP-3009)"
+                            ? "Deposit to Balance (In)"
                             : isWithdraw
-                              ? "Treasury Withdrawal"
-                              : `@${entry.merchantHandle ?? "merchant"}`}
+                              ? "Withdrawal to Wallet (Out)"
+                              : `Card Spend · @${entry.merchantHandle ?? "merchant"}`}
                         </span>
                         {entry.cardLabel && (
                           <span className="rounded-md bg-[#F3F4F6] px-2 py-0.5 font-mono text-[10.5px] text-[#4F5666]">

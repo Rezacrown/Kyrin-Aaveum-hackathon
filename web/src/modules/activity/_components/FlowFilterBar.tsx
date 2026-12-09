@@ -43,32 +43,33 @@ export function FlowFilterBar({
           className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#878E9E]"
         />
         <Input
-          aria-label="Search merchant handle, chargeId, or error"
+          aria-label="Search merchant handle, card, or error"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search @merchant, charge ID, or error..."
+          placeholder="Search @merchant, card, or reason..."
           className="pl-9"
         />
       </div>
 
-      <div className="md:col-span-2">
+      <div className="md:col-span-3">
         <Select
           value={statusFilter}
           onValueChange={(v) => onStatusChange(v as FlowStatusFilter)}
         >
-          <SelectTrigger aria-label="Filter by event status">
-            <SelectValue placeholder="Event" />
+          <SelectTrigger aria-label="Filter by transaction direction">
+            <SelectValue placeholder="All Activity" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">All Events</SelectItem>
-            <SelectItem value="SETTLED">Settled</SelectItem>
-            <SelectItem value="DECLINED">Declined</SelectItem>
-            <SelectItem value="TREASURY">Treasury</SelectItem>
+            <SelectItem value="ALL">All Personal Activity</SelectItem>
+            <SelectItem value="SPENDING">Card Spending (Out)</SelectItem>
+            <SelectItem value="DEPOSITS">Deposits to Balance (In)</SelectItem>
+            <SelectItem value="WITHDRAWALS">Withdrawals (Out)</SelectItem>
+            <SelectItem value="DECLINED">Blocked by Card Rules</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
-      <div className="md:col-span-3">
+      <div className="md:col-span-2">
         <Select
           value={cardTypeFilter}
           onValueChange={(v) => onCardTypeChange(v as FlowCardTypeFilter)}
@@ -78,8 +79,8 @@ export function FlowFilterBar({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">All Card Rails</SelectItem>
-            <SelectItem value="HUMAN">Human Checkout</SelectItem>
-            <SelectItem value="AGENT">Agent x402</SelectItem>
+            <SelectItem value="HUMAN">Human Cards</SelectItem>
+            <SelectItem value="AGENT">AI Agent (x402)</SelectItem>
           </SelectContent>
         </Select>
       </div>

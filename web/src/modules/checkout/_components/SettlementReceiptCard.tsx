@@ -80,10 +80,10 @@ export function SettlementReceiptCard({ charge }: { charge: Charge }) {
 
       <div className="mt-7 flex flex-wrap gap-3">
         <Button asChild variant="charcoal" className="flex-1">
-          <Link href="/activity">Inspect Money Flow</Link>
+          <Link href="/transactions">View Transactions</Link>
         </Button>
         <Button asChild variant="outline" className="flex-1">
-          <Link href="/wallet">Back to Wallet</Link>
+          <Link href="/balance">Back to Balance</Link>
         </Button>
       </div>
     </section>

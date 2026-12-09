@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import {
   KyrinCloseIcon,
   KyrinMenuIcon,
+  KyrinNetworkMark,
+  KyrinTokenMark,
 } from "@/components/icons/KyrinUiIcons";
 import { KyrinLogoMark } from "@/components/ui/KyrinLogo";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -56,9 +58,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           </div>
           <Link
-            href="/wallet"
+            href="/balance"
             className="inline-flex items-center gap-1.5 rounded-full border border-[#EFE7C8] bg-[#FFFCEB] px-3 py-1 font-mono text-[11.5px] font-medium tabular-nums text-[#111318]"
           >
+            <KyrinTokenMark symbol="tUSD8" size={16} />
             <span>{formatTusd8(treasury.vaultBalanceBaseUnits)} tUSD8</span>
           </Link>
         </header>
@@ -114,7 +117,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             />
           </aside>
 
-          {/* Elevated White Workspace Frame (Image 6 fintech editorial shell) */}
+          {/* Elevated White Workspace Frame */}
           <div className="min-w-0 flex-1 lg:py-3 lg:pr-3">
             <div className="flex min-h-full flex-col bg-white lg:rounded-[20px] lg:border lg:border-[#EAECEE] lg:shadow-[0_1px_3px_rgba(17,19,24,0.03)]">
               {/* Subtle Desktop Workspace Status Bar */}
@@ -127,22 +130,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <span className="font-medium text-[#111318]">{crumb.title}</span>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
                   <Link
-                    href="/wallet"
+                    href="/balance"
                     className="inline-flex items-center gap-2 rounded-full border border-[#EFE7C8] bg-[#FFFCEB] px-3 py-1 font-mono text-[11.5px] text-[#111318] transition-colors hover:bg-[#FFF7D1]"
                   >
-                    <span className="text-[#6B644C]">Treasury</span>
+                    <KyrinTokenMark symbol="tUSD8" size={16} />
+                    <span className="text-[#6B644C]">Balance</span>
                     <span className="font-medium tabular-nums">
                       {formatTusd8(treasury.vaultBalanceBaseUnits)} tUSD8
                     </span>
                   </Link>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-[#EAECEE] bg-[#FAFAFA] px-2.5 py-1 font-mono text-[10.5px] text-[#4F5666]">
-                    <span
-                      aria-hidden="true"
-                      className="h-1.5 w-1.5 rounded-full bg-[#15803D]"
-                    />
-                    Gas Sponsored · 0 tQDAY
+                    <KyrinNetworkMark networkId="qday-aevum" size={15} />
+                    <span>QDay Aevum · 0 Gas</span>
                   </span>
                 </div>
               </div>

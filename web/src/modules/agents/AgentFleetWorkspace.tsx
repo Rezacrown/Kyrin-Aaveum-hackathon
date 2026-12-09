@@ -208,10 +208,10 @@ export function AgentFleetWorkspace() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-[28px] font-medium tracking-[-0.03em] text-[#111318]">
-            Agent Fleet (x402)
+            AI Agents (x402)
           </h1>
           <p className="mt-1 text-[14px] text-[#4F5666]">
-            Autonomous HTTP 402 signing keys scoped with on-chain caps and merchant allowlists.
+            Autonomous HTTP 402 signing keys with strict per-call limits, daily caps, and verified merchant allowlists.
           </p>
         </div>
 

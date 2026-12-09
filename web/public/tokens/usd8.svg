@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="usd8-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#222734"/>
+      <stop offset="55%" stop-color="#14171F"/>
+      <stop offset="100%" stop-color="#0E1016"/>
+    </linearGradient>
+    <linearGradient id="usd8-ring" x1="12" y1="10" x2="52" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="31" fill="url(#usd8-bg)"/>
+  <circle cx="32" cy="32" r="27" stroke="url(#usd8-ring)" stroke-width="1.5"/>
+  <!-- Vertical dollar stem -->
+  <path d="M32 13V51" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-opacity="0.92"/>
+  <!-- Geometric figure-8 (USD8 mark) -->
+  <circle cx="32" cy="24.2" r="6.8" fill="#14171F" stroke="#FFFFFF" stroke-width="3"/>
+  <circle cx="32" cy="39.8" r="7.8" fill="#14171F" stroke="#FFFFFF" stroke-width="3"/>
+  <!-- Subtle QDay diamond facet accent -->
+  <path d="M44.5 41.5L49 46L44.5 47.5L43 43L44.5 41.5Z" fill="#FFF3B7"/>
+</svg>

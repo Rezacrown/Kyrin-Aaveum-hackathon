@@ -199,27 +199,45 @@ export function MerchantConsole() {
           </section>
 
           {/* Clean Sub-Page Shortcuts */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Link
+              href="/merchant/analytics"
+              className="group flex items-center justify-between rounded-2xl border border-[#EAECEE] bg-white p-5 transition-colors hover:border-[#E6DBA8] hover:bg-[#FFFCEB]/40"
+            >
+              <div>
+                <p className="text-[15px] font-medium text-[#111318]">
+                  Income Analytics
+                </p>
+                <p className="mt-0.5 text-[12.5px] text-[#6B7280]">
+                  Filter revenue by timeframe, token &amp; network
+                </p>
+              </div>
+              <KyrinArrowRightIcon
+                size={16}
+                className="shrink-0 text-[#878E9E] transition-transform group-hover:translate-x-0.5 group-hover:text-[#111318]"
+              />
+            </Link>
+
             <Link
               href="/merchant/charges"
               className="group flex items-center justify-between rounded-2xl border border-[#EAECEE] bg-white p-5 transition-colors hover:border-[#E6DBA8] hover:bg-[#FFFCEB]/40"
             >
-              <div className="flex items-start gap-3.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#EFE7C8] bg-[#FFFCEB] text-[#111318]">
-                  <KyrinLinkIcon size={18} />
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EFE7C8] bg-[#FFFCEB] text-[#111318]">
+                  <KyrinLinkIcon size={17} />
                 </div>
                 <div>
                   <p className="text-[15px] font-medium text-[#111318]">
-                    Charges &amp; Payment Links
+                    Payment Links
                   </p>
-                  <p className="mt-0.5 text-[13px] text-[#6B7280]">
-                    {stats.merchantCharges.length} charges · Hosted Checkout &amp; x402 quotes
+                  <p className="mt-0.5 text-[12.5px] text-[#6B7280]">
+                    {stats.merchantCharges.length} links &amp; x402 quotes
                   </p>
                 </div>
               </div>
               <KyrinArrowRightIcon
                 size={16}
-                className="text-[#878E9E] transition-transform group-hover:translate-x-0.5 group-hover:text-[#111318]"
+                className="shrink-0 text-[#878E9E] transition-transform group-hover:translate-x-0.5 group-hover:text-[#111318]"
               />
             </Link>
 
@@ -227,23 +245,22 @@ export function MerchantConsole() {
               href="/merchant/developers"
               className="group flex items-center justify-between rounded-2xl border border-[#EAECEE] bg-white p-5 transition-colors hover:border-[#E6DBA8] hover:bg-[#FFFCEB]/40"
             >
-              <div className="flex items-start gap-3.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#EAECEE] bg-[#FAFAFA] text-[#111318]">
-                  <KyrinCodeIcon size={18} />
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EAECEE] bg-[#FAFAFA] text-[#111318]">
+                  <KyrinCodeIcon size={17} />
                 </div>
                 <div>
                   <p className="text-[15px] font-medium text-[#111318]">
-                    API Keys &amp; Webhooks
+                    Developers
                   </p>
-                  <p className="mt-0.5 text-[13px] text-[#6B7280]">
-                    {apiKeys.filter((k) => !k.revokedAt).length} active keys ·{" "}
-                    {webhooks.length} HMAC deliveries
+                  <p className="mt-0.5 text-[12.5px] text-[#6B7280]">
+                    {apiKeys.filter((k) => !k.revokedAt).length} API keys · {webhooks.length} webhooks
                   </p>
                 </div>
               </div>
               <KyrinArrowRightIcon
                 size={16}
-                className="text-[#878E9E] transition-transform group-hover:translate-x-0.5 group-hover:text-[#111318]"
+                className="shrink-0 text-[#878E9E] transition-transform group-hover:translate-x-0.5 group-hover:text-[#111318]"
               />
             </Link>
           </div>

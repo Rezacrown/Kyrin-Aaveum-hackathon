@@ -22,18 +22,18 @@ export const SIDEBAR_GROUPS: SidebarNavGroup[] = [
   },
   {
     id: "personal",
-    label: "Personal & Cards",
+    label: "Personal",
     items: [
-      { id: "treasury", href: "/wallet", label: "Treasury" },
+      { id: "balance", href: "/balance", label: "Balance" },
       { id: "cards", href: "/cards", label: "Virtual Cards" },
-      { id: "activity", href: "/activity", label: "Money Flow" },
+      { id: "transactions", href: "/transactions", label: "Transactions" },
     ],
   },
   {
     id: "agents",
     label: "AI Agents",
     items: [
-      { id: "agents", href: "/agents", label: "Agent Fleet", badge: "x402" },
+      { id: "agents", href: "/agents", label: "AI Agents", badge: "x402" },
     ],
   },
   {
@@ -41,9 +41,10 @@ export const SIDEBAR_GROUPS: SidebarNavGroup[] = [
     label: "Merchant",
     collapsible: true,
     items: [
-      { id: "merchant-overview", href: "/merchant", label: "Overview & Profile" },
-      { id: "merchant-charges", href: "/merchant/charges", label: "Charges & Links" },
-      { id: "merchant-developers", href: "/merchant/developers", label: "API & Webhooks" },
+      { id: "merchant-overview", href: "/merchant", label: "Overview" },
+      { id: "merchant-analytics", href: "/merchant/analytics", label: "Analytics" },
+      { id: "merchant-charges", href: "/merchant/charges", label: "Payment Links" },
+      { id: "merchant-developers", href: "/merchant/developers", label: "Developers" },
     ],
   },
 ];
@@ -53,15 +54,19 @@ export function getRouteBreadcrumb(pathname: string): {
   title: string;
 } {
   if (pathname.startsWith("/overview")) return { group: "Workspace", title: "Overview" };
-  if (pathname.startsWith("/wallet")) return { group: "Personal & Cards", title: "Treasury" };
-  if (pathname.startsWith("/cards/")) return { group: "Personal & Cards", title: "Card Details" };
-  if (pathname.startsWith("/cards")) return { group: "Personal & Cards", title: "Virtual Cards" };
-  if (pathname.startsWith("/activity")) return { group: "Personal & Cards", title: "Money Flow" };
-  if (pathname.startsWith("/agents")) return { group: "AI Agents", title: "Agent Fleet (x402)" };
+  if (pathname.startsWith("/balance") || pathname.startsWith("/wallet"))
+    return { group: "Personal", title: "Balance" };
+  if (pathname.startsWith("/cards/")) return { group: "Personal", title: "Card Details" };
+  if (pathname.startsWith("/cards")) return { group: "Personal", title: "Virtual Cards" };
+  if (pathname.startsWith("/transactions") || pathname.startsWith("/activity"))
+    return { group: "Personal", title: "Transactions" };
+  if (pathname.startsWith("/agents")) return { group: "AI Agents", title: "AI Agents (x402)" };
+  if (pathname.startsWith("/merchant/analytics"))
+    return { group: "Merchant", title: "Income Analytics" };
   if (pathname.startsWith("/merchant/charges"))
-    return { group: "Merchant", title: "Charges & Payment Links" };
+    return { group: "Merchant", title: "Payment Links" };
   if (pathname.startsWith("/merchant/developers"))
-    return { group: "Merchant", title: "API Keys & Webhooks" };
+    return { group: "Merchant", title: "Developers & Webhooks" };
   if (pathname.startsWith("/merchant"))
     return { group: "Merchant", title: "Merchant Overview" };
   return { group: "Kyrin", title: "Dashboard" };
