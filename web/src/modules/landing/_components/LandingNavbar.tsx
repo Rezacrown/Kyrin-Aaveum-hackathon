@@ -57,7 +57,7 @@ export function LandingNavbar() {
             <Link href="/docs">Docs</Link>
           </Button>
           <Button asChild variant="charcoal" size="sm" className="px-4">
-            <Link href="/wallet">Open App</Link>
+            <Link href="/overview">Open App</Link>
           </Button>
         </div>
       </div>

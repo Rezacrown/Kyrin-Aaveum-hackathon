@@ -1,11 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { CryptoAmountInput } from "@/components/ui/crypto-amount-input";
 import { Dialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { HelpTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import type { CardType } from "@/types/kyrin";
+import { shortenHex } from "@/utils/currency";
 import { extractFieldErrors, issueCardSchema } from "@/utils/validation";
 import type { IssueCardFormInput } from "../_hooks/useWalletWorkspace";
 
@@ -13,44 +24,62 @@ interface IssueCardModalProps {
   open: boolean;
   busy: boolean;
   ownerAddress: string;
+  defaultCardType?: CardType;
   onClose: () => void;
   onSubmit: (form: IssueCardFormInput) => Promise<void>;
 }
 
-const INITIAL_FORM: IssueCardFormInput = {
-  label: "Ops Subscriptions",
-  cardType: "HUMAN",
-  signerMode: "OWNER",
-  customSignerAddress: "",
-  maxPerTx: "25.00",
-  dailyLimit: "100.00",
-  totalLimit: "500.00",
-  expiryDays: "30",
-  allowlistEnabled: false,
-  merchantAllowlistRaw: "acmesaas, datafeed",
-};
+function createInitialForm(cardType: CardType): IssueCardFormInput {
+  if (cardType === "AGENT") {
+    return {
+      label: "API Agent · x402",
+      cardType: "AGENT",
+      signerMode: "GENERATE_AGENT",
+      customSignerAddress: "",
+      maxPerTx: "2.00",
+      dailyLimit: "10.00",
+      totalLimit: "50.00",
+      expiryDays: "30",
+      allowlistEnabled: true,
+      merchantAllowlistRaw: "acmesaas, datafeed",
+    };
+  }
+  return {
+    label: "Ops Subscriptions",
+    cardType: "HUMAN",
+    signerMode: "OWNER",
+    customSignerAddress: "",
+    maxPerTx: "25.00",
+    dailyLimit: "100.00",
+    totalLimit: "500.00",
+    expiryDays: "30",
+    allowlistEnabled: false,
+    merchantAllowlistRaw: "acmesaas, datafeed",
+  };
+}
 
 export function IssueCardModal({
   open,
   busy,
   ownerAddress,
+  defaultCardType = "HUMAN",
   onClose,
   onSubmit,
 }: IssueCardModalProps) {
-  const [form, setForm] = useState<IssueCardFormInput>(INITIAL_FORM);
+  const [form, setForm] = useState<IssueCardFormInput>(() =>
+    createInitialForm(defaultCardType)
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  useEffect(() => {
+    if (open) {
+      setForm(createInitialForm(defaultCardType));
+      setErrors({});
+    }
+  }, [open, defaultCardType]);
+
   const switchCardType = (nextType: CardType) => {
-    setForm((prev) => ({
-      ...prev,
-      cardType: nextType,
-      label: nextType === "AGENT" ? "API Agent · x402" : "Ops Subscriptions",
-      signerMode: nextType === "AGENT" ? "GENERATE_AGENT" : "OWNER",
-      maxPerTx: nextType === "AGENT" ? "2.00" : "25.00",
-      dailyLimit: nextType === "AGENT" ? "10.00" : "100.00",
-      totalLimit: nextType === "AGENT" ? "50.00" : "500.00",
-      allowlistEnabled: nextType === "AGENT",
-    }));
+    setForm(createInitialForm(nextType));
     setErrors({});
   };
 
@@ -70,99 +99,126 @@ export function IssueCardModal({
       open={open}
       onClose={onClose}
       title="Issue Virtual Card"
-      description="Virtual Cards enforce on-chain spending rules against your shared Treasury. Zero balance fragmentation."
-      maxWidthClass="max-w-[560px]"
+      description="Create a programmable rule set backed by your shared Treasury. Cards hold zero separate balance."
+      maxWidthClass="max-w-[580px]"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Card Type Switch */}
-        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#EAECEE] bg-[#FAFAFA] p-1.5">
-          {(["HUMAN", "AGENT"] as const).map((type) => {
-            const selected = form.cardType === type;
-            return (
-              <button
-                key={type}
-                type="button"
-                onClick={() => switchCardType(type)}
-                className={cn(
-                  "cursor-pointer rounded-xl px-4 py-2.5 text-left transition-all",
-                  selected
-                    ? type === "AGENT"
-                      ? "border border-[#EAE0B8] bg-[#FFFCEB] text-[#111318]"
-                      : "bg-[#181B22] text-white"
-                    : "text-[#4F5666] hover:text-[#111318]"
-                )}
-              >
-                <p className="text-[13px] font-medium">
-                  {type === "HUMAN" ? "Human Card" : "Agent Card"}
-                </p>
-                <p
+        {/* Card Type Selector */}
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-1.5">
+            <span className="text-[13px] font-medium text-[#111318]">
+              Card Rail
+            </span>
+            <HelpTooltip
+              title="Human vs. Agent Card"
+              content="Human Cards approve purchases at Hosted Checkout using your Privy wallet or a teammate address. Agent Cards generate a browser-side x402 signing key for autonomous HTTP 402 API payments."
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#EAECEE] bg-[#FAFAFA] p-1.5">
+            {(["HUMAN", "AGENT"] as const).map((type) => {
+              const selected = form.cardType === type;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => switchCardType(type)}
                   className={cn(
-                    "font-mono text-[10.5px]",
-                    selected && type === "HUMAN"
-                      ? "text-white/70"
-                      : "text-[#878E9E]"
+                    "cursor-pointer rounded-xl px-4 py-2.5 text-left transition-all",
+                    selected
+                      ? type === "AGENT"
+                        ? "border border-[#EAE0B8] bg-[#FFFCEB] text-[#111318] shadow-[0_1px_2px_rgba(17,19,24,0.05)]"
+                        : "bg-[#181B22] text-white shadow-[0_1px_2px_rgba(17,19,24,0.12)]"
+                      : "border border-transparent text-[#4F5666] hover:text-[#111318]"
                   )}
                 >
-                  {type === "HUMAN" ? "Hosted Checkout" : "HTTP 402 · x402"}
-                </p>
-              </button>
-            );
-          })}
+                  <p className="text-[13px] font-medium">
+                    {type === "HUMAN" ? "Human Card" : "Agent Card"}
+                  </p>
+                  <p
+                    className={cn(
+                      "font-mono text-[10.5px]",
+                      selected && type === "HUMAN"
+                        ? "text-white/70"
+                        : "text-[#878E9E]"
+                    )}
+                  >
+                    {type === "HUMAN" ? "Hosted Checkout" : "HTTP 402 · x402"}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <FormField label="Card Label" htmlFor="issue-label" error={errors.label}>
+        <FormField
+          label="Card Label"
+          htmlFor="issue-label"
+          tooltip="A short name shown on the physical card face and in Money Flow logs so you can tell budgets apart (e.g. Cloud Infra, Research Bot)."
+          error={errors.label}
+        >
           <Input
             id="issue-label"
             value={form.label}
             onChange={(e) => setForm({ ...form, label: e.target.value })}
+            placeholder="e.g. Team SaaS & Ops"
             hasError={Boolean(errors.label)}
           />
         </FormField>
 
-        {/* Signer Config */}
+        {/* Signer Configuration */}
         {form.cardType === "AGENT" ? (
-          <div className="rounded-xl border border-[#EFE9D2] bg-[#FFFCEB]/75 px-4 py-3 text-[12.5px] leading-[1.55] text-[#4F5666]">
+          <div className="rounded-xl border border-[#EFE9D2] bg-[#FFFCEB]/80 px-4 py-3 text-[12.5px] leading-[1.55] text-[#4F5666]">
             <strong className="font-medium text-[#111318]">
               Client-Side Keypair Generation:
             </strong>{" "}
-            Issuing an Agent Card generates a fresh ECDSA{" "}
+            Issuing an Agent Card creates a fresh ECDSA{" "}
             <code className="font-mono text-[11.5px] text-[#111318]">
               KYRIN_AGENT_KEY
             </code>{" "}
-            inside your browser. It holds 0 tUSD8 and 0 tQDAY and is shown once.
+            in your browser. It holds 0 tUSD8 and 0 tQDAY and is shown once.
           </div>
         ) : (
-          <div className="space-y-2">
-            <div className="flex flex-wrap gap-2 text-[12px]">
+          <div className="space-y-2.5">
+            <div className="inline-flex items-center gap-1.5">
+              <span className="text-[13px] font-medium text-[#111318]">
+                Authorized Signer
+              </span>
+              <HelpTooltip
+                title="Who can spend with this card"
+                content="Choose your own Privy wallet or delegate to a teammate's EVM address. They can only spend within this card's caps and can never withdraw your Treasury."
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setForm({ ...form, signerMode: "OWNER" })}
                 className={cn(
-                  "cursor-pointer rounded-full border px-3 py-1 font-mono",
+                  "cursor-pointer rounded-xl border px-3 py-2 text-left font-mono text-[11.5px] transition-colors",
                   form.signerMode === "OWNER"
                     ? "border-[#181B22] bg-[#181B22] text-white"
-                    : "border-[#E5E7EB] text-[#4F5666]"
+                    : "border-[#E5E7EB] bg-white text-[#4F5666] hover:bg-[#FAFAFA]"
                 )}
               >
-                My Privy Wallet ({ownerAddress.slice(0, 6)}...{ownerAddress.slice(-4)})
+                My Wallet ({shortenHex(ownerAddress, 6, 4)})
               </button>
               <button
                 type="button"
                 onClick={() => setForm({ ...form, signerMode: "CUSTOM" })}
                 className={cn(
-                  "cursor-pointer rounded-full border px-3 py-1 font-mono",
+                  "cursor-pointer rounded-xl border px-3 py-2 text-left font-mono text-[11.5px] transition-colors",
                   form.signerMode === "CUSTOM"
                     ? "border-[#181B22] bg-[#181B22] text-white"
-                    : "border-[#E5E7EB] text-[#4F5666]"
+                    : "border-[#E5E7EB] bg-white text-[#4F5666] hover:bg-[#FAFAFA]"
                 )}
               >
-                Teammate Address
+                Teammate 0x Address
               </button>
             </div>
             {form.signerMode === "CUSTOM" && (
               <FormField
                 label="Teammate Signer Address"
                 htmlFor="custom-signer"
+                tooltip="Paste the teammate's 0x EVM address. CardVault checks their EIP-712 signature on every checkout."
                 error={errors.customSignerAddress}
               >
                 <Input
@@ -180,90 +236,110 @@ export function IssueCardModal({
           </div>
         )}
 
-        {/* Spending Limits */}
+        {/* Spending Limits (Strict Numeric CryptoAmountInput) */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <FormField
             label="Max / tx"
             htmlFor="cap-tx"
-            hint="tUSD8"
+            tooltip="Hard ceiling per single payment (including the 0.50% platform fee). Enter 0 to leave single transactions uncapped."
             error={errors.maxPerTx}
           >
-            <Input
+            <CryptoAmountInput
               id="cap-tx"
-              mono
+              compact
+              showTokenSelector={false}
+              showUsdParity={false}
               value={form.maxPerTx}
-              onChange={(e) => setForm({ ...form, maxPerTx: e.target.value })}
+              onChange={(val) => setForm({ ...form, maxPerTx: val })}
+              placeholder="25.00"
               hasError={Boolean(errors.maxPerTx)}
             />
           </FormField>
+
           <FormField
             label="Daily Cap"
             htmlFor="cap-daily"
-            hint="24h window"
+            tooltip="Maximum total spend allowed across a rolling 24-hour UTC window. Must be greater than or equal to Max / tx."
             error={errors.dailyLimit}
           >
-            <Input
+            <CryptoAmountInput
               id="cap-daily"
-              mono
+              compact
+              showTokenSelector={false}
+              showUsdParity={false}
               value={form.dailyLimit}
-              onChange={(e) => setForm({ ...form, dailyLimit: e.target.value })}
+              onChange={(val) => setForm({ ...form, dailyLimit: val })}
+              placeholder="100.00"
               hasError={Boolean(errors.dailyLimit)}
             />
           </FormField>
+
           <FormField
             label="Lifetime Cap"
             htmlFor="cap-total"
-            hint="Total"
+            tooltip="Cumulative spending limit across the card's entire lifetime. Once reached, future charges decline until a new card is issued."
             error={errors.totalLimit}
           >
-            <Input
+            <CryptoAmountInput
               id="cap-total"
-              mono
+              compact
+              showTokenSelector={false}
+              showUsdParity={false}
               value={form.totalLimit}
-              onChange={(e) => setForm({ ...form, totalLimit: e.target.value })}
+              onChange={(val) => setForm({ ...form, totalLimit: val })}
+              placeholder="500.00"
               hasError={Boolean(errors.totalLimit)}
             />
           </FormField>
         </div>
 
-        {/* Expiry & Allowlist */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <FormField label="Card Expiry" htmlFor="card-expiry">
-            <select
-              id="card-expiry"
+        {/* Expiry & Merchant Allowlist */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FormField
+            label="Card Expiry"
+            htmlFor="card-expiry"
+            tooltip="After this window passes, CardVault automatically declines any new spend intent with CardExpired."
+          >
+            <Select
               value={form.expiryDays}
-              onChange={(e) =>
+              onValueChange={(val) =>
                 setForm({
                   ...form,
-                  expiryDays: e.target.value as IssueCardFormInput["expiryDays"],
+                  expiryDays: val as IssueCardFormInput["expiryDays"],
                 })
               }
-              className="h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-[13.5px] text-[#111318] focus:border-[#181B22] focus:outline-none"
             >
-              <option value="7">7 days</option>
-              <option value="30">30 days</option>
-              <option value="90">90 days</option>
-              <option value="0">No expiry</option>
-            </select>
+              <SelectTrigger id="card-expiry">
+                <SelectValue placeholder="Choose duration" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="7">7 days</SelectItem>
+                <SelectItem value="30">30 days</SelectItem>
+                <SelectItem value="90">90 days</SelectItem>
+                <SelectItem value="0">No expiry</SelectItem>
+              </SelectContent>
+            </Select>
           </FormField>
 
           <FormField
-            label="Merchant Allowlist (CoP)"
+            label="Merchant Allowlist"
             htmlFor="card-allowlist"
+            tooltip="Confirmation of Payee (CoP) filter. When turned on, this card can only pay the verified merchant @handles you list below."
             error={errors.merchantAllowlistRaw}
           >
-            <div className="space-y-2">
-              <label className="flex cursor-pointer items-center gap-2 pt-2 text-[13px] text-[#111318]">
-                <input
-                  type="checkbox"
+            <div className="space-y-2.5">
+              <div className="flex h-10 items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3">
+                <span className="text-[13px] text-[#111318]">
+                  Restrict to @handles
+                </span>
+                <Switch
                   checked={form.allowlistEnabled}
-                  onChange={(e) =>
-                    setForm({ ...form, allowlistEnabled: e.target.checked })
+                  onCheckedChange={(checked) =>
+                    setForm({ ...form, allowlistEnabled: checked })
                   }
-                  className="h-4 w-4 accent-[#181B22]"
+                  aria-label="Restrict card to verified merchant handles"
                 />
-                <span>Restrict to verified @handles</span>
-              </label>
+              </div>
               {form.allowlistEnabled && (
                 <Input
                   id="card-allowlist"

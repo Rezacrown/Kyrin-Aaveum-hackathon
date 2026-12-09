@@ -131,7 +131,12 @@ export function DeveloperSettingsPanel({
 
         <form onSubmit={handleCreateKey} className="mt-4 flex items-start gap-2">
           <div className="flex-1">
-            <FormField label="New Key Label" htmlFor="api-key-label" error={keyError}>
+            <FormField
+              label="New Key Label"
+              htmlFor="api-key-label"
+              tooltip="Give each backend service its own key (e.g. Production Checkout, x402 Worker) so you can revoke one without rotating the others."
+              error={keyError}
+            >
               <Input
                 id="api-key-label"
                 value={keyLabel}
@@ -145,7 +150,7 @@ export function DeveloperSettingsPanel({
             type="submit"
             variant="charcoal"
             disabled={pendingAction === "createApiKey"}
-            className="mt-6 shrink-0"
+            className="mt-6 h-10 shrink-0"
           >
             Generate
           </Button>
@@ -196,7 +201,12 @@ export function DeveloperSettingsPanel({
 
         <form onSubmit={handleSaveWebhook} className="mt-4 flex items-start gap-2">
           <div className="flex-1">
-            <FormField label="Endpoint URL" htmlFor="wh-url" error={webhookError}>
+            <FormField
+              label="Endpoint URL"
+              htmlFor="wh-url"
+              tooltip="Verify the X-Kyrin-Signature header using your HMAC-SHA256 signing secret before fulfilling paid orders."
+              error={webhookError}
+            >
               <Input
                 id="wh-url"
                 mono
@@ -211,7 +221,7 @@ export function DeveloperSettingsPanel({
             type="submit"
             variant="outline"
             disabled={pendingAction === "updateWebhook"}
-            className="mt-6 shrink-0"
+            className="mt-6 h-10 shrink-0"
           >
             Save
           </Button>

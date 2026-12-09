@@ -26,7 +26,7 @@ import {
   shortId,
 } from "./mockSettlementEngine";
 
-const STORAGE_KEY = "kyrin_phase1_mock_v1";
+const STORAGE_KEY = "kyrin_phase1_mock_v2";
 
 function cloneSnapshot(s: KyrinAppSnapshot): KyrinAppSnapshot {
   return JSON.parse(JSON.stringify(s)) as KyrinAppSnapshot;

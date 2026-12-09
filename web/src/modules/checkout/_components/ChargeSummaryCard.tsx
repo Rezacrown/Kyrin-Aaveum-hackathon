@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { KyrinShieldIcon } from "@/components/icons/KyrinIcons";
 import { StatusPill } from "@/components/ui/status-pill";
+import { HelpTooltip } from "@/components/ui/tooltip";
 import type { Charge } from "@/types/kyrin";
 import { formatCountdown, formatTusd8, shortenHex } from "@/utils/currency";
 
@@ -32,6 +33,10 @@ export function ChargeSummaryCard({ charge }: ChargeSummaryCardProps) {
             <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#4F5666]">
               Verified Merchant (CoP)
             </span>
+            <HelpTooltip
+              title="Confirmation of Payee"
+              content="This @handle and payout address are verified on-chain in MerchantRegistry before settlement."
+            />
           </div>
           <StatusPill status={charge.status} />
         </div>
@@ -69,8 +74,14 @@ export function ChargeSummaryCard({ charge }: ChargeSummaryCardProps) {
             </dd>
           </div>
           <div className="flex items-center justify-between gap-4">
-            <dt className="text-[#4F5666]">
-              Kyrin Platform &amp; Gas Fee ({(charge.feeBps / 100).toFixed(2)}%)
+            <dt className="inline-flex items-center gap-1.5 text-[#4F5666]">
+              <span>
+                Kyrin Platform &amp; Gas Fee ({(charge.feeBps / 100).toFixed(2)}%)
+              </span>
+              <HelpTooltip
+                title="Additive Fee + Sponsored Gas"
+                content="Covers QDay gas sponsorship so you need 0 tQDAY. CardVault enforces a hard maxFee ceiling signed in your spend intent."
+              />
             </dt>
             <dd className="shrink-0 whitespace-nowrap font-mono tabular-nums text-[#111318]">
               {formatTusd8(charge.platformFeeBaseUnits)} tUSD8
