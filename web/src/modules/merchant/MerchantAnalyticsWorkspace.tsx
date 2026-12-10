@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectLabel,
   SelectSeparator,
@@ -183,40 +184,44 @@ export function MerchantAnalyticsWorkspace() {
               <SelectValue placeholder="All Tokens" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Live Tokens</SelectItem>
-              {activeTokens.map((t) => (
-                <SelectItem key={t.symbol} value={t.symbol}>
-                  <span className="inline-flex items-center gap-2">
-                    <KyrinTokenMark symbol={t.symbol} size={16} />
-                    <span className="font-medium">{t.symbol}</span>
-                    <span className="rounded-full bg-[#EAF7EE] px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-[#15803D]">
-                      Live
+              <SelectGroup>
+                <SelectItem value="ALL">All Live Tokens</SelectItem>
+                {activeTokens.map((t) => (
+                  <SelectItem key={t.symbol} value={t.symbol}>
+                    <span className="inline-flex items-center gap-2">
+                      <KyrinTokenMark symbol={t.symbol} size={16} />
+                      <span className="font-medium">{t.symbol}</span>
+                      <span className="rounded-full bg-[#EAF7EE] px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-[#15803D]">
+                        Live
+                      </span>
                     </span>
-                  </span>
-                </SelectItem>
-              ))}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
               <SelectSeparator />
-              <SelectLabel>Coming soon on Mainnet</SelectLabel>
-              {upcomingTokens.map((t) => (
-                <SelectItem
-                  key={t.symbol}
-                  value={t.symbol}
-                  disabled
-                  className="cursor-not-allowed opacity-55"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <KyrinTokenMark
-                      symbol={t.symbol}
-                      size={16}
-                      className="grayscale-[55%]"
-                    />
-                    <span className="text-[#6B7280]">{t.symbol}</span>
-                    <span className="rounded-full bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-[9.5px] text-[#6B7280]">
-                      Coming soon
+              <SelectGroup>
+                <SelectLabel>Coming soon on Mainnet</SelectLabel>
+                {upcomingTokens.map((t) => (
+                  <SelectItem
+                    key={t.symbol}
+                    value={t.symbol}
+                    disabled
+                    className="cursor-not-allowed opacity-55"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <KyrinTokenMark
+                        symbol={t.symbol}
+                        size={16}
+                        className="grayscale-[55%]"
+                      />
+                      <span className="text-[#6B7280]">{t.symbol}</span>
+                      <span className="rounded-full bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-[9.5px] text-[#6B7280]">
+                        Coming soon
+                      </span>
                     </span>
-                  </span>
-                </SelectItem>
-              ))}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             </SelectContent>
           </Select>
 
@@ -229,40 +234,44 @@ export function MerchantAnalyticsWorkspace() {
               <SelectValue placeholder="All Networks" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Live Networks</SelectItem>
-              {activeNetworks.map((n) => (
-                <SelectItem key={n.id} value={n.id}>
-                  <span className="inline-flex items-center gap-2">
-                    <KyrinNetworkMark networkId={n.id} size={16} />
-                    <span className="font-medium">{n.shortName}</span>
-                    <span className="rounded-full bg-[#EAF7EE] px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-[#15803D]">
-                      Live
+              <SelectGroup>
+                <SelectItem value="ALL">All Live Networks</SelectItem>
+                {activeNetworks.map((n) => (
+                  <SelectItem key={n.id} value={n.id}>
+                    <span className="inline-flex items-center gap-2">
+                      <KyrinNetworkMark networkId={n.id} size={16} />
+                      <span className="font-medium">{n.shortName}</span>
+                      <span className="rounded-full bg-[#EAF7EE] px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-[#15803D]">
+                        Live
+                      </span>
                     </span>
-                  </span>
-                </SelectItem>
-              ))}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
               <SelectSeparator />
-              <SelectLabel>Coming soon on Mainnet</SelectLabel>
-              {upcomingNetworks.map((n) => (
-                <SelectItem
-                  key={n.id}
-                  value={n.id}
-                  disabled
-                  className="cursor-not-allowed opacity-55"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <KyrinNetworkMark
-                      networkId={n.id}
-                      size={16}
-                      className="grayscale-[55%]"
-                    />
-                    <span className="text-[#6B7280]">{n.shortName}</span>
-                    <span className="rounded-full bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-[9.5px] text-[#6B7280]">
-                      Coming soon
+              <SelectGroup>
+                <SelectLabel>Coming soon on Mainnet</SelectLabel>
+                {upcomingNetworks.map((n) => (
+                  <SelectItem
+                    key={n.id}
+                    value={n.id}
+                    disabled
+                    className="cursor-not-allowed opacity-55"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <KyrinNetworkMark
+                        networkId={n.id}
+                        size={16}
+                        className="grayscale-[55%]"
+                      />
+                      <span className="text-[#6B7280]">{n.shortName}</span>
+                      <span className="rounded-full bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-[9.5px] text-[#6B7280]">
+                        Coming soon
+                      </span>
                     </span>
-                  </span>
-                </SelectItem>
-              ))}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             </SelectContent>
           </Select>
         </div>

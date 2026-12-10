@@ -1,11 +1,18 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
+import { PhysicalVirtualCard } from "@/components/cards/PhysicalVirtualCard";
 import { KyrinVirtualCardIcon } from "@/components/icons/KyrinIcons";
+import {
+  KyrinChevronDownIcon,
+  KyrinPlusIcon,
+} from "@/components/icons/KyrinUiIcons";
 import { Button } from "@/components/ui/button";
-import { StatusPill } from "@/components/ui/status-pill";
-import { cn } from "@/lib/cn";
 import type { CardStatus, TreasurySummary, VirtualCard } from "@/types/kyrin";
 import { formatTusd8 } from "@/utils/currency";
 import type { DeclinedFeedback } from "../_hooks/useHostedCheckout";
+import { HumanCardPickerDialog } from "./HumanCardPickerDialog";
 
 interface CardSelectorPanelProps {
   authenticated: boolean;
@@ -34,6 +41,8 @@ export function CardSelectorPanel({
   onSelectCard,
   onPay,
 }: CardSelectorPanelProps) {
+  const [pickerOpen, setPickerOpen] = useState(false);
+
   if (!authenticated) {
     return (
       <section className="flex flex-col justify-between rounded-[24px] border border-[#E8EBEF] bg-white p-6 sm:p-8">
@@ -66,6 +75,13 @@ export function CardSelectorPanel({
     );
   }
 
+  const selectedCard = cards.find((c) => c.id === selectedCardId) ?? null;
+  const dailyRem =
+    selectedCard && BigInt(selectedCard.dailyLimitBaseUnits) > 0n
+      ? BigInt(selectedCard.dailyLimitBaseUnits) -
+        BigInt(selectedCard.spentTodayBaseUnits)
+      : null;
+
   return (
     <section className="flex flex-col justify-between rounded-[24px] border border-[#E8EBEF] bg-white p-6 sm:p-8">
       <div>
@@ -73,17 +89,16 @@ export function CardSelectorPanel({
           <div className="flex items-center gap-2">
             <KyrinVirtualCardIcon size={18} />
             <h2 className="font-display text-[19px] font-medium tracking-[-0.02em] text-[#111318]">
-              Select Human Card
+              Payment Card
             </h2>
           </div>
           <span className="font-mono text-[11.5px] text-[#4F5666]">
-            Treasury: {formatTusd8(treasury.vaultBalanceBaseUnits)} tUSD8
+            Balance: {formatTusd8(treasury.vaultBalanceBaseUnits)} tUSD8
           </span>
         </div>
 
         <p className="mt-1.5 text-[13.5px] text-[#4F5666]">
-          Select an active card, or choose a FROZEN / low-cap card to verify
-          CardVault&apos;s on-chain decline guardrails.
+          Select one of your Human Cards to authorize this payment with zero gas.
         </p>
 
         {cards.length === 0 ? (
@@ -96,55 +111,69 @@ export function CardSelectorPanel({
               Issue a Human Card →
             </Link>
           </div>
+        ) : !selectedCard ? (
+          /* Default Empty Single-Card Slot (opens scrollable metallic card picker dialog) */
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            className="mt-6 flex aspect-[1.586/1] w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-[22px] border border-dashed border-[#CFD5DF] bg-[#FAFAFA] px-6 text-center transition-all hover:border-[#181B22] hover:bg-[#FFFCEB]/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181B22]"
+          >
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#EAECEE] bg-white text-[#111318] shadow-[0_2px_8px_rgba(17,19,24,0.05)]">
+              <KyrinPlusIcon size={18} />
+            </div>
+            <div>
+              <p className="text-[15px] font-medium text-[#111318]">
+                Select a Human Card
+              </p>
+              <p className="mt-0.5 font-mono text-[11.5px] text-[#6B7280]">
+                {cards.length} Human Cards available · Click to choose
+              </p>
+            </div>
+          </button>
         ) : (
-          <div role="radiogroup" aria-label="Choose Human Card" className="mt-5 space-y-2.5">
-            {cards.map((card) => {
-              const selected = card.id === selectedCardId;
-              const dailyRem =
-                BigInt(card.dailyLimitBaseUnits) > 0n
-                  ? BigInt(card.dailyLimitBaseUnits) -
-                    BigInt(card.spentTodayBaseUnits)
-                  : null;
-              return (
-                <button
-                  key={card.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => onSelectCard(card.id)}
-                  className={cn(
-                    "flex w-full cursor-pointer flex-col gap-2 rounded-2xl border p-4 text-left transition-all",
-                    selected
-                      ? "border-[#181B22] bg-[#FFFCEB]/65"
-                      : "border-[#E8EBEF] bg-white hover:border-[#D5DBE3]"
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-[#111318]">
-                      {card.label}{" "}
-                      <span className="font-mono text-[12px] text-[#878E9E]">
-                        •••• {card.last4}
-                      </span>
-                    </span>
-                    <StatusPill status={card.derivedStatus} />
-                  </div>
+          /* Single Selected Real Metallic PhysicalVirtualCard */
+          <div className="mt-6 space-y-3">
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              aria-label="Change selected Human Card"
+              className="block w-full cursor-pointer rounded-[22px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181B22] focus-visible:ring-offset-2"
+            >
+              <PhysicalVirtualCard
+                card={selectedCard}
+                status={selectedCard.derivedStatus}
+              />
+            </button>
 
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11.5px] text-[#4F5666]">
-                    <span>
-                      Max / tx:{" "}
-                      {card.maxPerTxBaseUnits === "0"
-                        ? "Unlimited"
-                        : `${formatTusd8(card.maxPerTxBaseUnits)} tUSD8`}
-                    </span>
-                    {dailyRem !== null && (
-                      <span>
-                        Remaining today: {formatTusd8(dailyRem > 0n ? dailyRem : 0n)} tUSD8
-                      </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAECEE] bg-[#FAFAFA] px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11.5px] text-[#4F5666]">
+                <span>
+                  Max/tx:{" "}
+                  <strong className="font-medium text-[#111318]">
+                    {selectedCard.maxPerTxBaseUnits === "0"
+                      ? "Unlimited"
+                      : `${formatTusd8(selectedCard.maxPerTxBaseUnits)} tUSD8`}
+                  </strong>
+                </span>
+                {dailyRem !== null && (
+                  <span>
+                    Left today:{" "}
+                    <strong className="font-medium text-[#111318]">
+                      {formatTusd8(dailyRem > 0n ? dailyRem : 0n)} tUSD8
+                    </strong>
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setPickerOpen(true)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[12px] font-medium text-[#111318] transition-colors hover:bg-[#FFFCEB]"
+              >
+                <span>Change card</span>
+                <KyrinChevronDownIcon size={13} />
+              </button>
+            </div>
           </div>
         )}
 
@@ -177,18 +206,28 @@ export function CardSelectorPanel({
           type="button"
           variant="charcoal"
           size="lg"
-          disabled={!selectedCardId || paying}
+          disabled={!selectedCard || paying}
           onClick={onPay}
           className="w-full"
         >
           {paying
             ? "Simulating & Settling..."
-            : `Sign & Pay ${formatTusd8(totalChargeBaseUnits)} tUSD8 (0 tQDAY)`}
+            : !selectedCard
+              ? "Select a Human Card to Pay"
+              : `Sign & Pay ${formatTusd8(totalChargeBaseUnits)} tUSD8 (0 tQDAY)`}
         </Button>
         <p className="text-center font-mono text-[11px] text-[#878E9E]">
           1 EIP-712 CardSpendIntent signature · fee bound by intent.maxFee
         </p>
       </div>
+
+      <HumanCardPickerDialog
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        cards={cards}
+        selectedCardId={selectedCardId}
+        onSelect={onSelectCard}
+      />
     </section>
   );
 }
