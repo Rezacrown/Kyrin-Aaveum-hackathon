@@ -29,7 +29,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${dmSans.variable} ${jetbrains.variable}`}>
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      className={`${dmSans.variable} ${jetbrains.variable}`}
+    >
       <body className="min-h-screen bg-white text-[#111318] antialiased selection:bg-[#FFF0CE] selection:text-[#111318]">
         <KyrinPrivyProvider>{children}</KyrinPrivyProvider>
       </body>

@@ -3,8 +3,13 @@
 import Link from "next/link";
 import { KyrinLogoMark } from "@/components/ui/KyrinLogo";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useKyrinStore } from "@/store/useKyrinStore";
 
 export function CheckoutShell({ children }: { children: React.ReactNode }) {
+  const chainId = useKyrinStore((s) => s.treasury.chainId);
+  const networkLabel =
+    chainId === 31337 ? "Local Hardhat · 31337" : `QDay Aevum · ${chainId}`;
+
   return (
     <TooltipProvider delayDuration={180}>
       <div className="kyrin-sunlit-hero min-h-screen bg-white text-[#111318]">
@@ -31,7 +36,7 @@ export function CheckoutShell({ children }: { children: React.ReactNode }) {
                   aria-hidden="true"
                   className="h-1.5 w-1.5 rounded-full bg-[#15803D]"
                 />
-                QDay Aevum · 44005
+                {networkLabel}
               </span>
               <Link
                 href="/overview"

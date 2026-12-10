@@ -6,7 +6,7 @@ import { KyrinCheckIcon, KyrinCopyIcon } from "@/components/icons/KyrinUiIcons";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill } from "@/components/ui/status-pill";
 import type { Charge, VirtualCard } from "@/types/kyrin";
-import { formatDateTime, formatTusd8 } from "@/utils/currency";
+import { formatDateTime, formatTusd8, shortenHex } from "@/utils/currency";
 
 interface ChargesTableProps {
   charges: Charge[];
@@ -105,8 +105,11 @@ export function ChargesTable({
                 <tr key={ch.chargeId} className="hover:bg-[#FFFCEB]/35">
                   <td className="px-6 py-4">
                     <p className="font-medium text-[#111318]">{ch.description}</p>
-                    <p className="mt-0.5 font-mono text-[11.5px] text-[#878E9E]">
-                      {ch.chargeId} · {formatDateTime(ch.createdAt)}
+                    <p
+                      title={ch.chargeId}
+                      className="mt-0.5 font-mono text-[11.5px] text-[#878E9E]"
+                    >
+                      {shortenHex(ch.chargeId, 10, 6)} · {formatDateTime(ch.createdAt)}
                     </p>
                   </td>
                   <td className="whitespace-nowrap px-4 py-4 font-mono text-[12.5px]">

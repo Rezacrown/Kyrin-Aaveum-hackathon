@@ -25,6 +25,12 @@ import {
   notifyPrivyLoginError,
   syncPrivyBridgeState,
 } from "./privyBridge";
+import {
+  fetchLocalDevnetSession,
+  getLocalHardhatAccount,
+  isLocalHardhatE2EMode,
+  signTypedDataWithLocalHardhatAccount,
+} from "./localHardhatBridge";
 
 function resolveLinkedEthereumAddresses(user: User | null): {
   embedded: Address[];
@@ -223,6 +229,71 @@ function PrivySessionSync() {
   return null;
 }
 
+function LocalHardhatSessionSync() {
+  useEffect(() => {
+    let active = true;
+    const account = getLocalHardhatAccount();
+    let cachedToken: string | null = null;
+
+    const connectLocal = async () => {
+      try {
+        const session = await fetchLocalDevnetSession(account.address);
+        if (!active) return;
+        cachedToken = session.token;
+        syncPrivyBridgeState({
+          ready: true,
+          authenticated: true,
+          user: null,
+          wallets: [],
+          activeWalletAddress: session.ownerAddress,
+          authMethod: "privy-wallet",
+          identifier: `hardhat-acct-1 (${session.ownerAddress.slice(0, 6)}...${session.ownerAddress.slice(-4)})`,
+          modalOpen: false,
+          getAccessToken: async () => cachedToken,
+          login: () => {
+            void connectLocal();
+          },
+          logout: async () => {
+            cachedToken = null;
+            syncPrivyBridgeState({
+              ready: true,
+              authenticated: false,
+              user: null,
+              wallets: [],
+              activeWalletAddress: null,
+              authMethod: "privy-wallet",
+              identifier: "",
+              modalOpen: false,
+              getAccessToken: async () => null,
+              login: () => {
+                void connectLocal();
+              },
+              logout: async () => undefined,
+              signTypedData: null,
+              rawSignTypedData: null,
+            });
+            void useKyrinStore.getState().hydrate(true);
+          },
+          signTypedData: null,
+          rawSignTypedData: signTypedDataWithLocalHardhatAccount,
+        });
+        notifyPrivyLoginComplete();
+        void useKyrinStore.getState().hydrate(true);
+      } catch {
+        // Leave unauthenticated if local dev session endpoint is unavailable
+      }
+    };
+
+    void connectLocal();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return null;
+}
+
 export function KyrinPrivyProvider({ children }: { children: ReactNode }) {
   const [mounted, setMounted] = useState(false);
 
@@ -233,7 +304,20 @@ export function KyrinPrivyProvider({ children }: { children: ReactNode }) {
   const appId = process.env.NEXT_PUBLIC_PRIVY_APP_ID?.trim() ?? "";
   const mode = process.env.NEXT_PUBLIC_KYRIN_MODE?.trim().toLowerCase() ?? "";
 
-  if (!appId || mode === "demo" || mode === "mock" || !mounted) {
+  if (!mounted || mode === "demo" || mode === "mock") {
+    return <>{children}</>;
+  }
+
+  if (!appId && isLocalHardhatE2EMode()) {
+    return (
+      <>
+        <LocalHardhatSessionSync />
+        {children}
+      </>
+    );
+  }
+
+  if (!appId) {
     return <>{children}</>;
   }
 

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useKyrinStore } from "@/store/useKyrinStore";
 import type { SettleChargeResult } from "@/types/kyrin";
-import { parseTusd8 } from "@/utils/currency";
+import { parseTusd8, shortenHex } from "@/utils/currency";
 
 export interface MerchantBanner {
   tone: "settled" | "declined";
@@ -102,8 +102,8 @@ export function useMerchantConsole() {
     setCreateChargeOpen(false);
     setBanner({
       tone: "settled",
-      title: `Charge ${charge.chargeId} created`,
-      detail: `Hosted Checkout /pay/${charge.chargeId} and HTTP 402 quote are ready.`,
+      title: `Charge ${shortenHex(charge.chargeId, 10, 6)} created`,
+      detail: `Hosted Checkout /pay/${shortenHex(charge.chargeId, 10, 6)} and HTTP 402 quote are ready.`,
     });
   };
 

@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { cacheSessionAgentKey } from "@/integrations/privy/privyBridge";
-import { kyrinService } from "@/services/client/kyrinService";
+import { isLiveModeEnabled, kyrinService } from "@/services/client/kyrinService";
 import type { SimulateAgentAttemptRequest } from "@/services/kyrinAdapter";
 import type {
   ApiKeyRecord,
@@ -75,22 +75,35 @@ interface KyrinStoreState {
   resetDemo: (mode: "seeded" | "empty") => Promise<void>;
 }
 
+const INITIAL_LIVE_MODE = isLiveModeEnabled();
+const INITIAL_CHAIN_ID = Number(process.env.NEXT_PUBLIC_CHAIN_ID || 44005);
+
 const DEFAULT_SNAPSHOT_PLACEHOLDER: KyrinAppSnapshot = {
-  session: {
-    authenticated: true,
-    authMethod: "privy-email",
-    identifier: "founder@kyrin.pay",
-    ownerAddress: "0x71C49A8E2B014887F1E93382D05B94A1E921a9E2",
-    gasBalanceTqd: "0",
-  },
+  session: INITIAL_LIVE_MODE
+    ? {
+        authenticated: false,
+        authMethod: "privy-wallet",
+        identifier: "",
+        ownerAddress: "0x0000000000000000000000000000000000000000",
+        gasBalanceTqd: "0",
+      }
+    : {
+        authenticated: true,
+        authMethod: "privy-email",
+        identifier: "founder@kyrin.pay",
+        ownerAddress: "0x71C49A8E2B014887F1E93382D05B94A1E921a9E2",
+        gasBalanceTqd: "0",
+      },
   treasury: {
     vaultBalanceBaseUnits: "0",
     externalWalletBalanceBaseUnits: "0",
     feeBps: 50,
     maxFeeBps: 500,
     tokenSymbol: "tUSD8",
-    tokenAddress: "0x456569838f1d43009A91ebA4263147Afd7233483",
-    chainId: 44005,
+    tokenAddress:
+      process.env.NEXT_PUBLIC_TUSD8_ADDRESS?.trim() ||
+      "0x456569838f1d43009A91ebA4263147Afd7233483",
+    chainId: Number.isInteger(INITIAL_CHAIN_ID) && INITIAL_CHAIN_ID > 0 ? INITIAL_CHAIN_ID : 44005,
   },
   cards: [],
   merchant: null,

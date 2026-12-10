@@ -7,6 +7,7 @@ import type {
   User,
 } from "@privy-io/react-auth";
 import type { SessionUser } from "@/types/kyrin";
+import { isLocalHardhatE2EMode } from "./localHardhatBridge";
 
 export interface TypedDataField {
   readonly name: string;
@@ -49,6 +50,7 @@ export interface PrivyBridgeSnapshot {
   login: ((options?: LoginModalOptions) => void) | null;
   logout: (() => Promise<void>) | null;
   signTypedData: PrivySignTypedDataFn | null;
+  rawSignTypedData?: ((typedData: TypedDataInput) => Promise<Hex>) | null;
 }
 
 interface PendingLoginRequest {
@@ -79,6 +81,7 @@ const INITIAL_BRIDGE_STATE: PrivyBridgeSnapshot = {
   login: null,
   logout: null,
   signTypedData: null,
+  rawSignTypedData: null,
 };
 
 declare global {
@@ -111,6 +114,7 @@ export function isPrivyEmbeddedWalletClientType(
 export function isPrivyConfiguredOnClient(): boolean {
   const mode = process.env.NEXT_PUBLIC_KYRIN_MODE?.trim().toLowerCase();
   if (mode === "demo" || mode === "mock") return false;
+  if (isLocalHardhatE2EMode()) return true;
   return Boolean(process.env.NEXT_PUBLIC_PRIVY_APP_ID?.trim());
 }
 
@@ -467,6 +471,10 @@ export async function signTypedDataWithActiveWallet(
   const { state } = getBridgeInternals();
   if (!state.ready || !state.authenticated || !state.activeWalletAddress) {
     throw new Error("Sign in with Privy before authorizing transactions.");
+  }
+
+  if (state.rawSignTypedData) {
+    return state.rawSignTypedData(typedData);
   }
 
   const targetAddr = getAddress(state.activeWalletAddress);

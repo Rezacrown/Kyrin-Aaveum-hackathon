@@ -16,7 +16,7 @@ import type {
   MerchantProfile,
   WebhookDelivery,
 } from "@/types/kyrin";
-import { formatDateTime } from "@/utils/currency";
+import { formatDateTime, shortenHex } from "@/utils/currency";
 import {
   apiKeySchema,
   extractFieldErrors,
@@ -243,8 +243,8 @@ export function DeveloperSettingsPanel({
                   className="flex items-center justify-between gap-3 py-2.5 font-mono text-[11.5px]"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-[#111318]">
-                      {wh.event} · {wh.chargeId}
+                    <p title={wh.chargeId} className="truncate text-[#111318]">
+                      {wh.event} · {shortenHex(wh.chargeId, 10, 6)}
                     </p>
                     <p className="truncate text-[10.5px] text-[#878E9E]">
                       {wh.signatureHeader}

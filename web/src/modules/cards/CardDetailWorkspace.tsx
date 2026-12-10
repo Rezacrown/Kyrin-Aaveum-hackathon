@@ -265,12 +265,15 @@ export function CardDetailWorkspace({ cardId }: { cardId: string }) {
             </div>
 
             <div className="flex items-center justify-between gap-3 px-4 py-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#878E9E]">
                   Card ID &amp; Nonce
                 </p>
-                <p className="mt-0.5 font-mono text-[12.5px] text-[#111318]">
-                  {card.id} · Nonce #{card.spendNonce}
+                <p
+                  title={card.id}
+                  className="mt-0.5 truncate font-mono text-[12.5px] text-[#111318]"
+                >
+                  {shortenHex(card.id, 10, 6)} · Nonce #{card.spendNonce}
                 </p>
               </div>
               <button
@@ -542,8 +545,11 @@ export function CardDetailWorkspace({ cardId }: { cardId: string }) {
                           @{entry.merchantHandle ?? "merchant"}
                         </span>
                         {entry.chargeId && (
-                          <span className="font-mono text-[11px] text-[#878E9E]">
-                            {entry.chargeId}
+                          <span
+                            title={entry.chargeId}
+                            className="font-mono text-[11px] text-[#878E9E]"
+                          >
+                            {shortenHex(entry.chargeId, 10, 6)}
                           </span>
                         )}
                       </div>

@@ -46,8 +46,10 @@ export function SettlementReceiptCard({ charge }: { charge: Charge }) {
 
         <dl className="mt-6 space-y-2.5 rounded-[18px] border border-[#D5E7DA] bg-white p-4 font-mono text-[12px]">
           <div className="flex justify-between gap-3">
-            <dt className="text-[#878E9E]">Charge ID</dt>
-            <dd className="text-[#111318]">{charge.chargeId}</dd>
+            <dt className="shrink-0 text-[#878E9E]">Charge ID</dt>
+            <dd title={charge.chargeId} className="truncate text-[#111318]">
+              {shortenHex(charge.chargeId, 10, 6)}
+            </dd>
           </div>
           <div className="flex justify-between gap-3">
             <dt className="text-[#878E9E]">Total Debited</dt>
@@ -61,7 +63,7 @@ export function SettlementReceiptCard({ charge }: { charge: Charge }) {
           </div>
           {charge.txHash && (
             <div className="flex justify-between gap-3 border-t border-[#EAECEE] pt-2.5">
-              <dt className="text-[#878E9E]">Mock Tx Hash</dt>
+              <dt className="text-[#878E9E]">Transaction Hash</dt>
               <dd>
                 <a
                   href={explorerUrl}
