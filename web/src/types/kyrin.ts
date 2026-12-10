@@ -33,7 +33,7 @@ export interface TreasurySummary {
   maxFeeBps: number;
   tokenSymbol: "tUSD8";
   tokenAddress: string;
-  chainId: 44005;
+  chainId: number;
 }
 
 export interface VirtualCard {
@@ -61,7 +61,7 @@ export interface MerchantProfile {
   handleHash: string;
   payoutAddress: string;
   quoteSigner: string;
-  preferredToken: "tUSD8";
+  preferredToken: string;
   active: boolean;
   webhookUrl: string;
   webhookSecret: string;
