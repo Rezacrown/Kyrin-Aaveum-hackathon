@@ -9,6 +9,7 @@ import {
 } from "@/components/icons/KyrinUiIcons";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { HandleTagInput } from "@/components/ui/handle-tag-input";
 import { FormField, Input } from "@/components/ui/input";
 import {
   Select,
@@ -21,7 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { HelpTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import type { CardType, VirtualCard } from "@/types/kyrin";
-import { parseTusd8, shortenHex } from "@/utils/currency";
+import { normalizeHandle, parseTusd8, shortenHex } from "@/utils/currency";
 import { sanitizeDecimalInput } from "@/utils/tokens";
 import { extractFieldErrors, issueCardSchema } from "@/utils/validation";
 import type { IssueCardFormInput } from "../_hooks/useWalletWorkspace";
@@ -596,7 +597,7 @@ export function IssueCardModal({
             <FormField
               label="Merchant Allowlist (Confirmation of Payee)"
               htmlFor="card-allowlist"
-              tooltip="When enabled, this card can only pay the verified MerchantRegistry @handles listed below."
+              tooltip="When enabled, this card can only pay the verified MerchantRegistry @handles listed below. Prefix each handle with @ and press Enter."
               error={errors.merchantAllowlistRaw}
             >
               <div className="space-y-2.5">
@@ -611,65 +612,108 @@ export function IssueCardModal({
                   </div>
                   <Switch
                     checked={form.allowlistEnabled}
-                    onCheckedChange={(checked) =>
-                      setForm({ ...form, allowlistEnabled: checked })
-                    }
+                    onCheckedChange={(checked) => {
+                      setForm({ ...form, allowlistEnabled: checked });
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.merchantAllowlistRaw;
+                        return next;
+                      });
+                    }}
                     aria-label="Restrict card to verified merchant handles"
                   />
                 </div>
                 {form.allowlistEnabled && (
-                  <Input
+                  <HandleTagInput
                     id="card-allowlist"
-                    mono
-                    value={form.merchantAllowlistRaw}
-                    onChange={(e) =>
-                      setForm({ ...form, merchantAllowlistRaw: e.target.value })
-                    }
-                    placeholder="acmesaas, datafeed"
-                    className="h-11"
+                    handles={(form.merchantAllowlistRaw || "")
+                      .split(",")
+                      .map((h) => normalizeHandle(h))
+                      .filter(Boolean)}
+                    onChange={(nextHandles) => {
+                      setForm({
+                        ...form,
+                        merchantAllowlistRaw: nextHandles.join(", "),
+                      });
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.merchantAllowlistRaw;
+                        return next;
+                      });
+                    }}
+                    placeholder="@acmesaas"
                     hasError={Boolean(errors.merchantAllowlistRaw)}
                   />
                 )}
               </div>
             </FormField>
 
-            {/* Live Card Preview & Summary */}
-            <div className="grid grid-cols-1 items-center gap-5 rounded-2xl border border-[#EAECEE] bg-[#FAFAFA] p-4 sm:grid-cols-12">
-              <div className="sm:col-span-6">
+            {/* Full-Size Live Card Preview & Clean Summary Strip */}
+            <div className="space-y-4 rounded-2xl border border-[#EAECEE] bg-[#FAFAFA] p-5">
+              <div className="mx-auto w-full max-w-[360px]">
                 <PhysicalVirtualCard
                   card={previewCard}
                   status="ACTIVE"
+                  size="lg"
                   interactive={false}
                 />
               </div>
-              <dl className="space-y-2.5 font-mono text-[11.5px] sm:col-span-6">
-                <div className="flex justify-between gap-2">
-                  <dt className="text-[#878E9E]">Rail</dt>
-                  <dd className="font-medium text-[#111318]">
+
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-2.5 border-t border-[#EAECEE] pt-4 font-mono text-[11.5px] sm:grid-cols-3">
+                <div>
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-[#878E9E]">
+                    Card Rail
+                  </dt>
+                  <dd className="mt-0.5 font-medium text-[#111318]">
                     {form.cardType === "AGENT" ? "AI Agent (x402)" : "Human Checkout"}
                   </dd>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <dt className="text-[#878E9E]">Max / Daily</dt>
-                  <dd className="tabular-nums text-[#111318]">
+                <div>
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-[#878E9E]">
+                    Max / Daily
+                  </dt>
+                  <dd className="mt-0.5 tabular-nums text-[#111318]">
                     {form.maxPerTx || "0"} / {form.dailyLimit || "0"} tUSD8
                   </dd>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <dt className="text-[#878E9E]">Lifetime Cap</dt>
-                  <dd className="tabular-nums text-[#111318]">
+                <div>
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-[#878E9E]">
+                    Lifetime Cap
+                  </dt>
+                  <dd className="mt-0.5 tabular-nums text-[#111318]">
                     {form.totalLimit || "0"} tUSD8
                   </dd>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <dt className="text-[#878E9E]">Expiry</dt>
-                  <dd className="text-[#111318]">
+                <div>
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-[#878E9E]">
+                    Expiry
+                  </dt>
+                  <dd className="mt-0.5 text-[#111318]">
                     {form.expiryDays === "0" ? "No expiry" : `${form.expiryDays} days`}
                   </dd>
                 </div>
-                <div className="flex justify-between gap-2 border-t border-[#EAECEE] pt-2.5">
-                  <dt className="text-[#878E9E]">Gas Fee</dt>
-                  <dd className="font-medium text-[#15803D]">0 tQDAY (Sponsored)</dd>
+                <div>
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-[#878E9E]">
+                    Allowlist
+                  </dt>
+                  <dd className="mt-0.5 truncate text-[#111318]">
+                    {form.allowlistEnabled
+                      ? `${
+                          (form.merchantAllowlistRaw || "")
+                            .split(",")
+                            .map((h) => normalizeHandle(h))
+                            .filter(Boolean).length
+                        } verified`
+                      : "Any verified"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] uppercase tracking-[0.08em] text-[#878E9E]">
+                    Gas Fee
+                  </dt>
+                  <dd className="mt-0.5 font-medium text-[#15803D]">
+                    0 tQDAY (Sponsored)
+                  </dd>
                 </div>
               </dl>
             </div>
@@ -716,7 +760,7 @@ export function IssueCardModal({
               variant="charcoal"
               disabled={busy}
             >
-              {busy ? "Signing IssueCardMeta..." : "Issue Virtual Card"}
+              {busy ? "Confirming..." : "Confirm Add Virtual Card"}
             </Button>
           )}
         </div>

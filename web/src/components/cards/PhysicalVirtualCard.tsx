@@ -201,12 +201,12 @@ export function PhysicalVirtualCard({
 
           <div className="relative z-20 flex h-full flex-col justify-between">
             {/* Top row */}
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-nowrap items-center gap-1.5">
                   <span
                     className={cn(
-                      "font-mono text-[9.5px] uppercase tracking-[0.18em]",
+                      "truncate whitespace-nowrap font-mono text-[9.5px] uppercase tracking-[0.16em]",
                       isAgent ? "text-[#6B644C]" : "text-white/55"
                     )}
                   >
@@ -214,7 +214,7 @@ export function PhysicalVirtualCard({
                   </span>
                   <span
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.08em]",
+                      "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.08em]",
                       isAgent
                         ? "bg-[#181B22]/8 text-[#181B22]"
                         : "bg-white/10 text-white/90"
@@ -229,8 +229,8 @@ export function PhysicalVirtualCard({
                 </div>
                 <p
                   className={cn(
-                    "mt-1 truncate font-medium tracking-[-0.02em]",
-                    size === "lg" ? "text-[18px] sm:text-[20px]" : "text-[15.5px]"
+                    "mt-1.5 truncate font-medium tracking-[-0.02em]",
+                    size === "lg" ? "text-[18px] sm:text-[19px]" : "text-[15.5px]"
                   )}
                 >
                   {card.label}
@@ -240,7 +240,7 @@ export function PhysicalVirtualCard({
             </div>
 
             {/* Middle EMV chip + card identifier */}
-            <div className="flex items-center justify-between gap-2">
+            <div className="my-2 flex items-center justify-between gap-2">
               <CardEmvChip
                 tone={isAgent ? "charcoal" : "cream"}
                 idSuffix={card.id}
