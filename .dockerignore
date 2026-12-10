@@ -1,0 +1,15 @@
+node_modules
+**/node_modules
+.git
+.gitignore
+**/.next
+**/cache
+contracts/cache
+contracts/artifacts
+contracts/deployments/localhost.json
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+*.log
+docs

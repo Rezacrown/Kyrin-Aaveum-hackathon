@@ -1,0 +1,63 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kyrin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kyrin}
+      POSTGRES_DB: ${POSTGRES_DB:-kyrin}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kyrin} -d ${POSTGRES_DB:-kyrin}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_KYRIN_MODE: ${NEXT_PUBLIC_KYRIN_MODE:-live}
+        NEXT_PUBLIC_CHAIN_ID: ${NEXT_PUBLIC_CHAIN_ID:-44005}
+        NEXT_PUBLIC_RPC_URL: ${NEXT_PUBLIC_RPC_URL:-https://rpc-test.qday.info}
+        NEXT_PUBLIC_TUSD8_ADDRESS: ${NEXT_PUBLIC_TUSD8_ADDRESS:-0x456569838f1d43009A91ebA4263147Afd7233483}
+        NEXT_PUBLIC_CARD_VAULT_ADDRESS: ${NEXT_PUBLIC_CARD_VAULT_ADDRESS:-}
+        NEXT_PUBLIC_MERCHANT_REGISTRY_ADDRESS: ${NEXT_PUBLIC_MERCHANT_REGISTRY_ADDRESS:-}
+        NEXT_PUBLIC_PRIVY_APP_ID: ${NEXT_PUBLIC_PRIVY_APP_ID:-}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-kyrin}:${POSTGRES_PASSWORD:-kyrin}@postgres:5432/${POSTGRES_DB:-kyrin}}
+      CHAIN_ID: ${CHAIN_ID:-44005}
+      RPC_URL: ${RPC_URL:-https://rpc-test.qday.info}
+      EXPLORER_URL: ${EXPLORER_URL:-https://explorer-test.qday.info}
+      EXPLORER_API_URL: ${EXPLORER_API_URL:-https://explorer-test.qday.info/api}
+      DEPLOY_BLOCK: ${DEPLOY_BLOCK:-0}
+      TUSD8_ADDRESS: ${TUSD8_ADDRESS:-0x456569838f1d43009A91ebA4263147Afd7233483}
+      ECDSA_VERIFIER_ADDRESS: ${ECDSA_VERIFIER_ADDRESS:-}
+      MERCHANT_REGISTRY_ADDRESS: ${MERCHANT_REGISTRY_ADDRESS:-}
+      CARD_VAULT_ADDRESS: ${CARD_VAULT_ADDRESS:-}
+      NEXT_PUBLIC_KYRIN_MODE: ${NEXT_PUBLIC_KYRIN_MODE:-live}
+      NEXT_PUBLIC_CHAIN_ID: ${NEXT_PUBLIC_CHAIN_ID:-44005}
+      NEXT_PUBLIC_RPC_URL: ${NEXT_PUBLIC_RPC_URL:-https://rpc-test.qday.info}
+      NEXT_PUBLIC_TUSD8_ADDRESS: ${NEXT_PUBLIC_TUSD8_ADDRESS:-0x456569838f1d43009A91ebA4263147Afd7233483}
+      NEXT_PUBLIC_CARD_VAULT_ADDRESS: ${NEXT_PUBLIC_CARD_VAULT_ADDRESS:-}
+      NEXT_PUBLIC_MERCHANT_REGISTRY_ADDRESS: ${NEXT_PUBLIC_MERCHANT_REGISTRY_ADDRESS:-}
+      NEXT_PUBLIC_PRIVY_APP_ID: ${NEXT_PUBLIC_PRIVY_APP_ID:-}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-}
+      PRIVY_APP_SECRET: ${PRIVY_APP_SECRET:-}
+      RELAYER_PRIVATE_KEY: ${RELAYER_PRIVATE_KEY:-}
+      RELAYER_DAILY_TX_LIMIT: ${RELAYER_DAILY_TX_LIMIT:-500}
+      KYRIN_MASTER_KEY: ${KYRIN_MASTER_KEY:-}
+      KYRIN_LOCAL_TEST_AUTH: ${KYRIN_LOCAL_TEST_AUTH:-0}
+
+volumes:
+  pgdata:
