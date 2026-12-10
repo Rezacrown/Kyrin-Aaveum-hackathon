@@ -152,64 +152,80 @@ export function CryptoAmountInput({
             <PopoverContent align="end" className="w-80 p-2">
               <div className="border-b border-[#EAECEE] px-2.5 pb-2 pt-1">
                 <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#878E9E]">
-                  Settlement Asset
-                </p>
-                <p className="mt-0.5 text-[12px] text-[#4F5666]">
-                  QDay Aevum settles natively in tUSD8. Mainnet unlocks multi-token auto-swap.
+                  Live on QDay Aevum
                 </p>
               </div>
               <div className="mt-1.5 space-y-1">
-                {SETTLEMENT_TOKENS.map((tok) => {
-                  const isActive = tok.status === "ACTIVE";
-                  return (
-                    <button
-                      key={tok.symbol}
-                      type="button"
-                      disabled={!isActive}
-                      onClick={() => {
-                        if (isActive) setTokenOpen(false);
-                      }}
-                      className={cn(
-                        "flex w-full items-start justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors",
-                        isActive
-                          ? "cursor-pointer bg-[#FFFCEB] hover:bg-[#FFF7D1]"
-                          : "cursor-not-allowed opacity-60"
-                      )}
-                    >
-                      <div className="flex items-start gap-2.5">
-                        <div className="mt-0.5">
-                          <KyrinTokenMark symbol={tok.symbol} size={20} />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[12.5px] font-medium text-[#111318]">
-                              {tok.symbol}
-                            </span>
-                            <span
-                              className={cn(
-                                "rounded-full px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.06em]",
-                                isActive
-                                  ? "bg-[#EAF7EE] text-[#15803D]"
-                                  : "bg-[#F3F4F6] text-[#6B7280]"
-                              )}
-                            >
-                              {tok.badge}
-                            </span>
-                          </div>
-                          <p className="text-[11.5px] text-[#4F5666]">
-                            {tok.name} · {tok.networkLabel}
-                          </p>
-                        </div>
+                {SETTLEMENT_TOKENS.filter((t) => t.status === "ACTIVE").map((tok) => (
+                  <button
+                    key={tok.symbol}
+                    type="button"
+                    onClick={() => setTokenOpen(false)}
+                    className="flex w-full cursor-pointer items-start justify-between gap-2.5 rounded-xl bg-[#FFFCEB] px-2.5 py-2 text-left transition-colors hover:bg-[#FFF7D1]"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <div className="mt-0.5">
+                        <KyrinTokenMark symbol={tok.symbol} size={20} />
                       </div>
-                      {isActive && (
-                        <KyrinCheckPlainIcon
-                          size={14}
-                          className="mt-1 shrink-0 text-[#181B22]"
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[12.5px] font-medium text-[#111318]">
+                            {tok.symbol}
+                          </span>
+                          <span className="rounded-full bg-[#EAF7EE] px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.06em] text-[#15803D]">
+                            Live
+                          </span>
+                        </div>
+                        <p className="text-[11.5px] text-[#4F5666]">
+                          {tok.name} · {tok.networkLabel}
+                        </p>
+                      </div>
+                    </div>
+                    <KyrinCheckPlainIcon
+                      size={14}
+                      className="mt-1 shrink-0 text-[#181B22]"
+                    />
+                  </button>
+                ))}
+              </div>
+
+              <div className="mt-2 border-t border-[#EAECEE] px-2.5 pb-1 pt-2">
+                <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#878E9E]">
+                  Coming soon on Mainnet
+                </p>
+              </div>
+              <div className="mt-1 space-y-1">
+                {SETTLEMENT_TOKENS.filter((t) => t.status === "MAINNET_READY").map((tok) => (
+                  <button
+                    key={tok.symbol}
+                    type="button"
+                    disabled
+                    className="flex w-full cursor-not-allowed items-start justify-between gap-2.5 rounded-xl bg-[#FAFAFA] px-2.5 py-2 text-left opacity-55"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <div className="mt-0.5">
+                        <KyrinTokenMark
+                          symbol={tok.symbol}
+                          size={20}
+                          className="grayscale-[55%]"
                         />
-                      )}
-                    </button>
-                  );
-                })}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[12.5px] font-medium text-[#6B7280]">
+                            {tok.symbol}
+                          </span>
+                          <span className="rounded-full bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-[9.5px] text-[#6B7280]">
+                            Coming soon
+                          </span>
+                        </div>
+                        <p className="text-[11.5px] text-[#9CA3B4]">
+                          {tok.name} · {tok.networkLabel}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                ))}
               </div>
             </PopoverContent>
           </Popover>

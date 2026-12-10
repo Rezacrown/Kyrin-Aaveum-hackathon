@@ -5,9 +5,9 @@ import { PhysicalVirtualCard } from "@/components/cards/PhysicalVirtualCard";
 import {
   KyrinArrowLeftIcon,
   KyrinArrowRightIcon,
+  KyrinTokenMark,
 } from "@/components/icons/KyrinUiIcons";
 import { Button } from "@/components/ui/button";
-import { CryptoAmountInput } from "@/components/ui/crypto-amount-input";
 import { Dialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/input";
 import {
@@ -22,6 +22,7 @@ import { HelpTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import type { CardType, VirtualCard } from "@/types/kyrin";
 import { parseTusd8, shortenHex } from "@/utils/currency";
+import { sanitizeDecimalInput } from "@/utils/tokens";
 import { extractFieldErrors, issueCardSchema } from "@/utils/validation";
 import type { IssueCardFormInput } from "../_hooks/useWalletWorkspace";
 import { IssueCardStepperHeader } from "./IssueCardStepperHeader";
@@ -37,19 +38,132 @@ interface IssueCardModalProps {
 
 const LIMIT_PRESETS: Record<
   CardType,
-  { id: string; label: string; maxPerTx: string; dailyLimit: string; totalLimit: string }[]
+  {
+    id: string;
+    title: string;
+    detail: string;
+    maxPerTx: string;
+    dailyLimit: string;
+    totalLimit: string;
+  }[]
 > = {
   HUMAN: [
-    { id: "saas", label: "Starter ($25 / $100)", maxPerTx: "25.00", dailyLimit: "100.00", totalLimit: "500.00" },
-    { id: "team", label: "Team Ops ($100 / $500)", maxPerTx: "100.00", dailyLimit: "500.00", totalLimit: "2500.00" },
-    { id: "strict", label: "Strict ($10 / $30)", maxPerTx: "10.00", dailyLimit: "30.00", totalLimit: "150.00" },
+    {
+      id: "strict",
+      title: "Strict",
+      detail: "$10/tx · $30/day",
+      maxPerTx: "10.00",
+      dailyLimit: "30.00",
+      totalLimit: "150.00",
+    },
+    {
+      id: "saas",
+      title: "Starter SaaS",
+      detail: "$25/tx · $100/day",
+      maxPerTx: "25.00",
+      dailyLimit: "100.00",
+      totalLimit: "500.00",
+    },
+    {
+      id: "team",
+      title: "Team Ops",
+      detail: "$100/tx · $500/day",
+      maxPerTx: "100.00",
+      dailyLimit: "500.00",
+      totalLimit: "2500.00",
+    },
   ],
   AGENT: [
-    { id: "micro", label: "Micro x402 ($1 / $5)", maxPerTx: "1.00", dailyLimit: "5.00", totalLimit: "25.00" },
-    { id: "std", label: "Standard Bot ($2 / $10)", maxPerTx: "2.00", dailyLimit: "10.00", totalLimit: "50.00" },
-    { id: "scale", label: "High Volume ($5 / $25)", maxPerTx: "5.00", dailyLimit: "25.00", totalLimit: "200.00" },
+    {
+      id: "micro",
+      title: "Micro x402",
+      detail: "$1/call · $5/day",
+      maxPerTx: "1.00",
+      dailyLimit: "5.00",
+      totalLimit: "25.00",
+    },
+    {
+      id: "std",
+      title: "Standard Bot",
+      detail: "$2/call · $10/day",
+      maxPerTx: "2.00",
+      dailyLimit: "10.00",
+      totalLimit: "50.00",
+    },
+    {
+      id: "scale",
+      title: "High Volume",
+      detail: "$5/call · $25/day",
+      maxPerTx: "5.00",
+      dailyLimit: "25.00",
+      totalLimit: "200.00",
+    },
   ],
 };
+
+const ALLOWED_NUM_KEYS = new Set([
+  "Backspace",
+  "Delete",
+  "Tab",
+  "Escape",
+  "Enter",
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+]);
+
+function CapNumericInput({
+  id,
+  value,
+  onChange,
+  placeholder,
+  hasError,
+}: {
+  id: string;
+  value: string;
+  onChange: (next: string) => void;
+  placeholder: string;
+  hasError?: boolean;
+}) {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (ALLOWED_NUM_KEYS.has(e.key)) return;
+    if (e.key >= "0" && e.key <= "9") return;
+    if (e.key === "." && !value.includes(".")) return;
+    e.preventDefault();
+  };
+
+  return (
+    <div
+      className={cn(
+        "flex h-11 items-center rounded-xl border bg-white transition-colors focus-within:ring-2 focus-within:ring-[#181B22]/12",
+        hasError
+          ? "border-[#FCA5A5] focus-within:border-[#B91C1C]"
+          : "border-[#E5E7EB] hover:border-[#CFD5DF] focus-within:border-[#181B22]"
+      )}
+    >
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        spellCheck={false}
+        value={value}
+        placeholder={placeholder}
+        onKeyDown={handleKeyDown}
+        onChange={(e) => onChange(sanitizeDecimalInput(e.target.value, 6))}
+        className="h-full min-w-0 flex-1 bg-transparent px-3.5 font-mono text-[14.5px] font-medium tabular-nums text-[#111318] placeholder:text-[#9CA3B4] focus:outline-none"
+      />
+      <span className="mr-2.5 inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#F0F2F5] bg-[#FAFAFA] px-2 py-1 font-mono text-[11px] font-medium text-[#4F5666]">
+        <KyrinTokenMark symbol="tUSD8" size={14} />
+        <span>tUSD8</span>
+      </span>
+    </div>
+  );
+}
 
 function createInitialForm(cardType: CardType): IssueCardFormInput {
   if (cardType === "AGENT") {
@@ -196,26 +310,26 @@ export function IssueCardModal({
       open={open}
       onClose={onClose}
       title="Issue Virtual Card"
-      description="Set up a programmable virtual card in 3 quick steps. Funds stay pooled in your Balance."
-      maxWidthClass="max-w-[580px]"
+      description="Create a programmable virtual card drawing from your shared Balance."
+      maxWidthClass="max-w-[600px]"
     >
       <IssueCardStepperHeader currentStep={step} onSelectStep={setStep} />
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-6">
         {/* STEP 1 — CARD TYPE, LABEL & SIGNER */}
         {step === 1 && (
-          <div className="space-y-4">
-            <div className="space-y-1.5">
+          <div className="space-y-5">
+            <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5">
                 <span className="text-[13px] font-medium text-[#111318]">
-                  Who will use this card?
+                  Card Type
                 </span>
                 <HelpTooltip
                   title="Human vs. AI Agent Card"
-                  content="Human Cards approve purchases at Hosted Checkout using your wallet or a teammate address. Agent Cards generate a browser-side x402 signing key for automated HTTP 402 API calls."
+                  content="Human Cards approve purchases at Hosted Checkout using your wallet or a teammate address. Agent Cards generate a browser-side x402 signing key for automated HTTP 402 API payments."
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2.5 rounded-2xl border border-[#EAECEE] bg-[#FAFAFA] p-1.5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {(["HUMAN", "AGENT"] as const).map((type) => {
                   const selected = form.cardType === type;
                   return (
@@ -224,26 +338,28 @@ export function IssueCardModal({
                       type="button"
                       onClick={() => switchCardType(type)}
                       className={cn(
-                        "cursor-pointer rounded-xl px-4 py-3 text-left transition-all",
+                        "cursor-pointer rounded-2xl border p-4 text-left transition-all",
                         selected
                           ? type === "AGENT"
-                            ? "border border-[#EAE0B8] bg-[#FFFCEB] text-[#111318] shadow-[0_1px_2px_rgba(17,19,24,0.05)]"
-                            : "bg-[#181B22] text-white shadow-[0_1px_2px_rgba(17,19,24,0.12)]"
-                          : "border border-transparent text-[#4F5666] hover:text-[#111318]"
+                            ? "border-[#D8C784] bg-[#FFFCEB] text-[#111318] shadow-[0_1px_3px_rgba(17,19,24,0.06)]"
+                            : "border-[#181B22] bg-[#181B22] text-white shadow-[0_4px_14px_-4px_rgba(17,19,24,0.28)]"
+                          : "border-[#E5E7EB] bg-white text-[#4F5666] hover:border-[#CFD5DF] hover:bg-[#FAFAFA]"
                       )}
                     >
-                      <p className="text-[13.5px] font-medium">
+                      <p className="text-[14px] font-medium">
                         {type === "HUMAN" ? "Human Card" : "AI Agent Card"}
                       </p>
                       <p
                         className={cn(
-                          "mt-0.5 font-mono text-[10.5px]",
+                          "mt-1 text-[12px]",
                           selected && type === "HUMAN"
-                            ? "text-white/70"
-                            : "text-[#878E9E]"
+                            ? "text-white/75"
+                            : "text-[#6B7280]"
                         )}
                       >
-                        {type === "HUMAN" ? "Hosted Checkout" : "HTTP 402 · x402"}
+                        {type === "HUMAN"
+                          ? "Checkout links & team spending"
+                          : "Autonomous HTTP 402 / x402 APIs"}
                       </p>
                     </button>
                   );
@@ -254,7 +370,7 @@ export function IssueCardModal({
             <FormField
               label="Card Label"
               htmlFor="issue-label"
-              tooltip="Shown on the card face and transaction history so you can separate budgets clearly."
+              tooltip="Displayed on the virtual card face and in your Transactions history."
               error={errors.label}
             >
               <Input
@@ -262,6 +378,7 @@ export function IssueCardModal({
                 value={form.label}
                 onChange={(e) => setForm({ ...form, label: e.target.value })}
                 placeholder="e.g. Cloud & SaaS Ops"
+                className="h-11"
                 hasError={Boolean(errors.label)}
               />
             </FormField>
@@ -269,13 +386,13 @@ export function IssueCardModal({
             {form.cardType === "AGENT" ? (
               <div className="rounded-xl border border-[#EFE9D2] bg-[#FFFCEB]/80 px-4 py-3.5 text-[12.5px] leading-[1.55] text-[#4F5666]">
                 <strong className="font-medium text-[#111318]">
-                  Automatic Browser Keypair:
+                  Browser-Generated Agent Key:
                 </strong>{" "}
-                We will generate a dedicated{" "}
+                A dedicated{" "}
                 <code className="font-mono text-[11.5px] text-[#111318]">
                   KYRIN_AGENT_KEY
                 </code>{" "}
-                inside your browser at the final step. It holds 0 tUSD8 and 0 tQDAY.
+                is generated locally in your browser on the final step. It holds 0 tUSD8 and 0 tQDAY.
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -284,34 +401,44 @@ export function IssueCardModal({
                     Authorized Signer
                   </span>
                   <HelpTooltip
-                    title="Delegated Spending Signer"
-                    content="Use your own Privy wallet or assign a teammate's 0x address. They can only spend within this card's caps and can never withdraw your Balance."
+                    title="Who can spend with this card"
+                    content="Use your own Privy wallet or delegate to a teammate's 0x address. Delegated signers can only spend within card caps and cannot withdraw your Balance."
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, signerMode: "OWNER" })}
                     className={cn(
-                      "cursor-pointer rounded-xl border px-3 py-2.5 text-left font-mono text-[11.5px] transition-colors",
+                      "cursor-pointer rounded-xl border px-3.5 py-2.5 text-left transition-colors",
                       form.signerMode === "OWNER"
-                        ? "border-[#181B22] bg-[#181B22] text-white"
+                        ? "border-[#181B22] bg-[#FAFAFA] text-[#111318] ring-1 ring-[#181B22]"
                         : "border-[#E5E7EB] bg-white text-[#4F5666] hover:bg-[#FAFAFA]"
                     )}
                   >
-                    My Wallet ({shortenHex(ownerAddress, 6, 4)})
+                    <span className="block text-[13px] font-medium text-[#111318]">
+                      My Privy Wallet
+                    </span>
+                    <span className="mt-0.5 block font-mono text-[11px] text-[#6B7280]">
+                      {shortenHex(ownerAddress, 8, 6)}
+                    </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, signerMode: "CUSTOM" })}
                     className={cn(
-                      "cursor-pointer rounded-xl border px-3 py-2.5 text-left font-mono text-[11.5px] transition-colors",
+                      "cursor-pointer rounded-xl border px-3.5 py-2.5 text-left transition-colors",
                       form.signerMode === "CUSTOM"
-                        ? "border-[#181B22] bg-[#181B22] text-white"
+                        ? "border-[#181B22] bg-[#FAFAFA] text-[#111318] ring-1 ring-[#181B22]"
                         : "border-[#E5E7EB] bg-white text-[#4F5666] hover:bg-[#FAFAFA]"
                     )}
                   >
-                    Teammate 0x Address
+                    <span className="block text-[13px] font-medium text-[#111318]">
+                      Teammate Address
+                    </span>
+                    <span className="mt-0.5 block font-mono text-[11px] text-[#6B7280]">
+                      Delegate to another 0x wallet
+                    </span>
                   </button>
                 </div>
                 {form.signerMode === "CUSTOM" && (
@@ -329,6 +456,7 @@ export function IssueCardModal({
                         setForm({ ...form, customSignerAddress: e.target.value })
                       }
                       placeholder="0x..."
+                      className="h-11"
                       hasError={Boolean(errors.customSignerAddress)}
                     />
                   </FormField>
@@ -338,15 +466,15 @@ export function IssueCardModal({
           </div>
         )}
 
-        {/* STEP 2 — SPENDING CAPS & EXPIRY */}
+        {/* STEP 2 — SPACIOUS 2x2 DESKTOP SPENDING LIMITS & EXPIRY */}
         {step === 2 && (
-          <div className="space-y-4">
-            {/* Quick Safe Presets */}
-            <div className="space-y-1.5">
-              <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#878E9E]">
-                Quick Limit Presets
+          <div className="space-y-5">
+            {/* Clean 3-Card Quick Limit Presets */}
+            <div className="space-y-2">
+              <span className="text-[12.5px] font-medium text-[#4F5666]">
+                Recommended Presets
               </span>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 {LIMIT_PRESETS[form.cardType].map((p) => {
                   const active =
                     form.maxPerTx === p.maxPerTx &&
@@ -365,31 +493,35 @@ export function IssueCardModal({
                         })
                       }
                       className={cn(
-                        "cursor-pointer rounded-full border px-3 py-1 font-mono text-[11px] transition-colors",
+                        "cursor-pointer rounded-xl border px-3.5 py-2.5 text-left transition-all",
                         active
-                          ? "border-[#181B22] bg-[#181B22] text-white"
-                          : "border-[#E5E7EB] bg-[#FAFAFA] text-[#4F5666] hover:border-[#E6DBA8] hover:bg-[#FFFCEB] hover:text-[#111318]"
+                          ? "border-[#181B22] bg-[#FFFCEB]/80 ring-1 ring-[#181B22]"
+                          : "border-[#E5E7EB] bg-white hover:border-[#CFD5DF] hover:bg-[#FAFAFA]"
                       )}
                     >
-                      {p.label}
+                      <span className="block text-[13px] font-medium text-[#111318]">
+                        {p.title}
+                      </span>
+                      <span className="mt-0.5 block font-mono text-[11px] text-[#6B7280]">
+                        {p.detail}
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+            {/* Spacious 2-Column Desktop Grid (never squished!) */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField
-                label="Max / tx"
+                label="Max per Transaction"
                 htmlFor="cap-tx"
-                tooltip="Maximum single payment allowed (including the 0.50% fee). Set 0 for uncapped single tx."
+                hint="0 = uncapped"
+                tooltip="Hard ceiling per single payment including the 0.50% fee."
                 error={errors.maxPerTx}
               >
-                <CryptoAmountInput
+                <CapNumericInput
                   id="cap-tx"
-                  compact
-                  showTokenSelector={false}
-                  showUsdParity={false}
                   value={form.maxPerTx}
                   onChange={(val) => setForm({ ...form, maxPerTx: val })}
                   placeholder="25.00"
@@ -398,16 +530,14 @@ export function IssueCardModal({
               </FormField>
 
               <FormField
-                label="Daily Cap"
+                label="Daily Spending Limit"
                 htmlFor="cap-daily"
-                tooltip="Rolling 24-hour UTC spending limit. Must be greater than or equal to Max / tx."
+                hint="24h UTC"
+                tooltip="Maximum total spend allowed per UTC day. Must be >= Max per Transaction."
                 error={errors.dailyLimit}
               >
-                <CryptoAmountInput
+                <CapNumericInput
                   id="cap-daily"
-                  compact
-                  showTokenSelector={false}
-                  showUsdParity={false}
                   value={form.dailyLimit}
                   onChange={(val) => setForm({ ...form, dailyLimit: val })}
                   placeholder="100.00"
@@ -418,53 +548,51 @@ export function IssueCardModal({
               <FormField
                 label="Lifetime Cap"
                 htmlFor="cap-total"
-                tooltip="Total cumulative limit over the entire life of this card. Must be >= Daily Cap."
+                hint="Total budget"
+                tooltip="Cumulative spending limit across the card's entire lifetime. Must be >= Daily Limit."
                 error={errors.totalLimit}
               >
-                <CryptoAmountInput
+                <CapNumericInput
                   id="cap-total"
-                  compact
-                  showTokenSelector={false}
-                  showUsdParity={false}
                   value={form.totalLimit}
                   onChange={(val) => setForm({ ...form, totalLimit: val })}
                   placeholder="500.00"
                   hasError={Boolean(errors.totalLimit)}
                 />
               </FormField>
-            </div>
 
-            <FormField
-              label="Card Expiry"
-              htmlFor="card-expiry"
-              tooltip="After expiry, CardVault automatically rejects any new payment attempt with CardExpired."
-            >
-              <Select
-                value={form.expiryDays}
-                onValueChange={(val) =>
-                  setForm({
-                    ...form,
-                    expiryDays: val as IssueCardFormInput["expiryDays"],
-                  })
-                }
+              <FormField
+                label="Card Expiry"
+                htmlFor="card-expiry"
+                tooltip="After expiry, CardVault automatically declines new spend intents with CardExpired."
               >
-                <SelectTrigger id="card-expiry">
-                  <SelectValue placeholder="Choose duration" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="7">7 days — short trial or sprint</SelectItem>
-                  <SelectItem value="30">30 days — monthly cycle</SelectItem>
-                  <SelectItem value="90">90 days — quarterly budget</SelectItem>
-                  <SelectItem value="0">No expiry — active until revoked</SelectItem>
-                </SelectContent>
-              </Select>
-            </FormField>
+                <Select
+                  value={form.expiryDays}
+                  onValueChange={(val) =>
+                    setForm({
+                      ...form,
+                      expiryDays: val as IssueCardFormInput["expiryDays"],
+                    })
+                  }
+                >
+                  <SelectTrigger id="card-expiry" className="h-11">
+                    <SelectValue placeholder="Choose duration" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="7">7 days — short trial</SelectItem>
+                    <SelectItem value="30">30 days — monthly cycle</SelectItem>
+                    <SelectItem value="90">90 days — quarterly budget</SelectItem>
+                    <SelectItem value="0">No expiry — until revoked</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FormField>
+            </div>
           </div>
         )}
 
         {/* STEP 3 — MERCHANT ALLOWLIST & LIVE CARD REVIEW */}
         {step === 3 && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <FormField
               label="Merchant Allowlist (Confirmation of Payee)"
               htmlFor="card-allowlist"
@@ -472,13 +600,13 @@ export function IssueCardModal({
               error={errors.merchantAllowlistRaw}
             >
               <div className="space-y-2.5">
-                <div className="flex h-11 items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5">
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-4 py-3">
                   <div>
-                    <p className="text-[13px] font-medium text-[#111318]">
+                    <p className="text-[13.5px] font-medium text-[#111318]">
                       Restrict to specific @handles
                     </p>
-                    <p className="text-[11.5px] text-[#6B7280]">
-                      Recommended for autonomous AI Agent Cards
+                    <p className="text-[12px] text-[#6B7280]">
+                      Recommended for autonomous AI Agent cards
                     </p>
                   </div>
                   <Switch
@@ -498,6 +626,7 @@ export function IssueCardModal({
                       setForm({ ...form, merchantAllowlistRaw: e.target.value })
                     }
                     placeholder="acmesaas, datafeed"
+                    className="h-11"
                     hasError={Boolean(errors.merchantAllowlistRaw)}
                   />
                 )}
@@ -505,7 +634,7 @@ export function IssueCardModal({
             </FormField>
 
             {/* Live Card Preview & Summary */}
-            <div className="grid grid-cols-1 items-center gap-4 rounded-2xl border border-[#EAECEE] bg-[#FAFAFA] p-4 sm:grid-cols-12">
+            <div className="grid grid-cols-1 items-center gap-5 rounded-2xl border border-[#EAECEE] bg-[#FAFAFA] p-4 sm:grid-cols-12">
               <div className="sm:col-span-6">
                 <PhysicalVirtualCard
                   card={previewCard}
@@ -513,17 +642,23 @@ export function IssueCardModal({
                   interactive={false}
                 />
               </div>
-              <dl className="space-y-2 font-mono text-[11.5px] sm:col-span-6">
+              <dl className="space-y-2.5 font-mono text-[11.5px] sm:col-span-6">
                 <div className="flex justify-between gap-2">
                   <dt className="text-[#878E9E]">Rail</dt>
                   <dd className="font-medium text-[#111318]">
-                    {form.cardType === "AGENT" ? "Agent x402" : "Human Checkout"}
+                    {form.cardType === "AGENT" ? "AI Agent (x402)" : "Human Checkout"}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="text-[#878E9E]">Limits</dt>
+                  <dt className="text-[#878E9E]">Max / Daily</dt>
                   <dd className="tabular-nums text-[#111318]">
-                    {form.maxPerTx || "0"} / {form.dailyLimit || "0"} / {form.totalLimit || "0"}
+                    {form.maxPerTx || "0"} / {form.dailyLimit || "0"} tUSD8
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[#878E9E]">Lifetime Cap</dt>
+                  <dd className="tabular-nums text-[#111318]">
+                    {form.totalLimit || "0"} tUSD8
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -532,15 +667,7 @@ export function IssueCardModal({
                     {form.expiryDays === "0" ? "No expiry" : `${form.expiryDays} days`}
                   </dd>
                 </div>
-                <div className="flex justify-between gap-2">
-                  <dt className="text-[#878E9E]">Allowlist</dt>
-                  <dd className="truncate text-[#111318]">
-                    {form.allowlistEnabled
-                      ? form.merchantAllowlistRaw || "Required"
-                      : "Any verified"}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-2 border-t border-[#EAECEE] pt-2">
+                <div className="flex justify-between gap-2 border-t border-[#EAECEE] pt-2.5">
                   <dt className="text-[#878E9E]">Gas Fee</dt>
                   <dd className="font-medium text-[#15803D]">0 tQDAY (Sponsored)</dd>
                 </div>
@@ -576,7 +703,7 @@ export function IssueCardModal({
             </Button>
           ) : (
             <Button type="submit" variant="charcoal" disabled={busy}>
-              {busy ? "Signing IssueCardMeta..." : "Issue Virtual Card (0 tQDAY)"}
+              {busy ? "Signing IssueCardMeta..." : "Issue Virtual Card"}
             </Button>
           )}
         </div>

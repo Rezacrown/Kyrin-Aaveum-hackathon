@@ -18,7 +18,6 @@ import { AgentKeyRevealModal } from "@/modules/wallet/_components/AgentKeyReveal
 import { IssueCardModal } from "@/modules/wallet/_components/IssueCardModal";
 import type { ChartRangeDays } from "@/utils/analytics";
 import { formatDateTime, formatTusd8 } from "@/utils/currency";
-import { SETTLEMENT_TOKENS } from "@/utils/tokens";
 import {
   SpendChannelChart,
   TreasuryBalanceChart,
@@ -153,20 +152,13 @@ export function OverviewDashboard() {
               </div>
 
               <div className="flex flex-col items-end gap-2.5">
-                {/* Active + Mainnet Token Stack */}
-                <div className="flex items-center gap-1">
-                  {SETTLEMENT_TOKENS.slice(0, 4).map((t) => (
-                    <span
-                      key={t.symbol}
-                      title={`${t.symbol} · ${t.networkLabel}`}
-                      className={cn(
-                        "inline-flex rounded-full ring-2 ring-white",
-                        t.status === "MAINNET_READY" && "opacity-45"
-                      )}
-                    >
-                      <KyrinTokenMark symbol={t.symbol} size={22} />
-                    </span>
-                  ))}
+                {/* Single live active token badge */}
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#EFE7C8] bg-[#FFFCEB]/80 px-3 py-1">
+                  <KyrinTokenMark symbol="tUSD8" size={18} />
+                  <span className="font-mono text-[11.5px] font-medium text-[#111318]">
+                    tUSD8
+                  </span>
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#15803D]" />
                 </div>
 
                 {/* Timeframe Toggle */}

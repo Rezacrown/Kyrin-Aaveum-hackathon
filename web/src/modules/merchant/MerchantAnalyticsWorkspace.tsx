@@ -13,13 +13,14 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { SkeletonBlock } from "@/components/ui/skeleton";
 import { StatusPill } from "@/components/ui/status-pill";
 import { HelpTooltip } from "@/components/ui/tooltip";
-import { cn } from "@/lib/cn";
 import {
   buildMerchantAnalytics,
   type AnalyticsNetworkFilter,
@@ -70,6 +71,11 @@ export function MerchantAnalyticsWorkspace() {
     () => analytics.filteredCharges.filter((c) => c.status === "SETTLED"),
     [analytics.filteredCharges]
   );
+
+  const activeTokens = SETTLEMENT_TOKENS.filter((t) => t.status === "ACTIVE");
+  const upcomingTokens = SETTLEMENT_TOKENS.filter((t) => t.status === "MAINNET_READY");
+  const activeNetworks = SETTLEMENT_NETWORKS.filter((n) => n.status === "ACTIVE");
+  const upcomingNetworks = SETTLEMENT_NETWORKS.filter((n) => n.status === "MAINNET_READY");
 
   const humanNum = Number(BigInt(analytics.humanIncomeBaseUnits)) / 1_000_000;
   const agentNum = Number(BigInt(analytics.agentIncomeBaseUnits)) / 1_000_000;
@@ -168,7 +174,7 @@ export function MerchantAnalyticsWorkspace() {
             </SelectContent>
           </Select>
 
-          {/* Token Filter with real local SVG logos */}
+          {/* Token Filter (Live active vs disabled Coming Soon on Mainnet) */}
           <Select
             value={tokenFilter}
             onValueChange={(v) => setTokenFilter(v as AnalyticsTokenFilter)}
@@ -177,14 +183,36 @@ export function MerchantAnalyticsWorkspace() {
               <SelectValue placeholder="All Tokens" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Tokens</SelectItem>
-              {SETTLEMENT_TOKENS.map((t) => (
+              <SelectItem value="ALL">All Live Tokens</SelectItem>
+              {activeTokens.map((t) => (
                 <SelectItem key={t.symbol} value={t.symbol}>
                   <span className="inline-flex items-center gap-2">
                     <KyrinTokenMark symbol={t.symbol} size={16} />
-                    <span>{t.symbol}</span>
-                    <span className="font-mono text-[10px] text-[#878E9E]">
-                      · {t.badge}
+                    <span className="font-medium">{t.symbol}</span>
+                    <span className="rounded-full bg-[#EAF7EE] px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-[#15803D]">
+                      Live
+                    </span>
+                  </span>
+                </SelectItem>
+              ))}
+              <SelectSeparator />
+              <SelectLabel>Coming soon on Mainnet</SelectLabel>
+              {upcomingTokens.map((t) => (
+                <SelectItem
+                  key={t.symbol}
+                  value={t.symbol}
+                  disabled
+                  className="cursor-not-allowed opacity-55"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <KyrinTokenMark
+                      symbol={t.symbol}
+                      size={16}
+                      className="grayscale-[55%]"
+                    />
+                    <span className="text-[#6B7280]">{t.symbol}</span>
+                    <span className="rounded-full bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-[9.5px] text-[#6B7280]">
+                      Coming soon
                     </span>
                   </span>
                 </SelectItem>
@@ -192,7 +220,7 @@ export function MerchantAnalyticsWorkspace() {
             </SelectContent>
           </Select>
 
-          {/* Network Filter with real local SVG logos */}
+          {/* Network Filter (Live active vs disabled Coming Soon on Mainnet) */}
           <Select
             value={networkFilter}
             onValueChange={(v) => setNetworkFilter(v as AnalyticsNetworkFilter)}
@@ -201,14 +229,36 @@ export function MerchantAnalyticsWorkspace() {
               <SelectValue placeholder="All Networks" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Networks</SelectItem>
-              {SETTLEMENT_NETWORKS.map((n) => (
+              <SelectItem value="ALL">All Live Networks</SelectItem>
+              {activeNetworks.map((n) => (
                 <SelectItem key={n.id} value={n.id}>
                   <span className="inline-flex items-center gap-2">
                     <KyrinNetworkMark networkId={n.id} size={16} />
-                    <span>{n.shortName}</span>
-                    <span className="font-mono text-[10px] text-[#878E9E]">
-                      · {n.badge}
+                    <span className="font-medium">{n.shortName}</span>
+                    <span className="rounded-full bg-[#EAF7EE] px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-[#15803D]">
+                      Live
+                    </span>
+                  </span>
+                </SelectItem>
+              ))}
+              <SelectSeparator />
+              <SelectLabel>Coming soon on Mainnet</SelectLabel>
+              {upcomingNetworks.map((n) => (
+                <SelectItem
+                  key={n.id}
+                  value={n.id}
+                  disabled
+                  className="cursor-not-allowed opacity-55"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <KyrinNetworkMark
+                      networkId={n.id}
+                      size={16}
+                      className="grayscale-[55%]"
+                    />
+                    <span className="text-[#6B7280]">{n.shortName}</span>
+                    <span className="rounded-full bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-[9.5px] text-[#6B7280]">
+                      Coming soon
                     </span>
                   </span>
                 </SelectItem>
@@ -234,32 +284,6 @@ export function MerchantAnalyticsWorkspace() {
         )}
       </div>
 
-      {/* Contextual Notice when previewing a future Mainnet token/network */}
-      {analytics.isMainnetPreviewFilter && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EFE7C8] bg-[#FFFCEB]/80 px-4 py-3 text-[13px] text-[#4F5666]">
-          <p>
-            <strong className="font-medium text-[#111318]">
-              Mainnet multi-chain rail preview:
-            </strong>{" "}
-            Live testnet settlements currently run on{" "}
-            <strong className="text-[#111318]">QDay Aevum (44005)</strong> in{" "}
-            <strong className="text-[#111318]">tUSD8</strong>. Cross-chain auto-swap and bridge volume will appear here automatically on Mainnet.
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="bg-white"
-            onClick={() => {
-              setTokenFilter("ALL");
-              setNetworkFilter("ALL");
-            }}
-          >
-            Show Live Testnet Data
-          </Button>
-        </div>
-      )}
-
       {/* Unified Hairline Bento Analytics Card */}
       <section className="overflow-hidden rounded-[22px] border border-[#EAECEE] bg-white">
         <div className="grid grid-cols-1 divide-y divide-[#EAECEE] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
@@ -281,7 +305,7 @@ export function MerchantAnalyticsWorkspace() {
                     {formatTusd8(analytics.netIncomeBaseUnits)}
                   </span>
                   <span className="font-mono text-[14px] text-[#6B7280]">
-                    {tokenFilter === "ALL" ? "tUSD8" : tokenFilter}
+                    tUSD8
                   </span>
                 </div>
                 <p className="mt-1.5 font-mono text-[11px] text-[#878E9E]">
@@ -289,19 +313,13 @@ export function MerchantAnalyticsWorkspace() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-1">
-                {SETTLEMENT_TOKENS.slice(0, 4).map((t) => (
-                  <span
-                    key={t.symbol}
-                    title={`${t.symbol} · ${t.networkLabel}`}
-                    className={cn(
-                      "inline-flex rounded-full ring-2 ring-white",
-                      t.status === "MAINNET_READY" && "opacity-45"
-                    )}
-                  >
-                    <KyrinTokenMark symbol={t.symbol} size={22} />
-                  </span>
-                ))}
+              {/* Single live active token badge */}
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#EFE7C8] bg-[#FFFCEB]/80 px-3 py-1">
+                <KyrinTokenMark symbol="tUSD8" size={18} />
+                <span className="font-mono text-[11.5px] font-medium text-[#111318]">
+                  tUSD8
+                </span>
+                <span className="h-1.5 w-1.5 rounded-full bg-[#15803D]" />
               </div>
             </div>
 
