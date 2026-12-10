@@ -84,16 +84,16 @@ test("Zod v4 validation schemas enforce domain bounds and hierarchy", () => {
 test("mockKyrinAdapter settles valid charges and blocks guardrails without mutating Treasury", async () => {
   const adapter = createMockKyrinAdapter({ latencyMs: 0, persist: false });
   const snap = await adapter.loadSnapshot();
-  assert.equal(snap.treasury.vaultBalanceBaseUnits, "250000000");
+  assert.equal(snap.treasury.vaultBalanceBaseUnits, "485000000");
 
   // Deposit + Withdraw roundtrip
   const dep = await adapter.depositTreasury("25000000");
-  assert.equal(dep.treasury.vaultBalanceBaseUnits, "275000000");
+  assert.equal(dep.treasury.vaultBalanceBaseUnits, "510000000");
   const wdr = await adapter.withdrawTreasury(
     "25000000",
     snap.session.ownerAddress
   );
-  assert.equal(wdr.treasury.vaultBalanceBaseUnits, "250000000");
+  assert.equal(wdr.treasury.vaultBalanceBaseUnits, "485000000");
 
   // Create & settle a happy-path charge with Human Card
   const { charge } = await adapter.createCharge({
@@ -109,7 +109,7 @@ test("mockKyrinAdapter settles valid charges and blocks guardrails without mutat
   });
   assert.equal(settled.ok, true);
   if (settled.ok) {
-    assert.equal(settled.treasury.vaultBalanceBaseUnits, "239950000");
+    assert.equal(settled.treasury.vaultBalanceBaseUnits, "474950000");
     assert.equal(settled.charge.status, "SETTLED");
     assert.ok(settled.webhook);
   }
@@ -187,7 +187,7 @@ test("mockKyrinAdapter settles valid charges and blocks guardrails without mutat
     merchantAllowlist: [],
   });
   const bigCharge = await adapter.createCharge({
-    amountBaseUnits: "300000000", // 300.00 > 239.95 remaining
+    amountBaseUnits: "500000000", // 500.00 > 474.95 remaining
     description: "Huge Invoice",
     expiresInMinutes: 30,
   });
@@ -201,7 +201,7 @@ test("mockKyrinAdapter settles valid charges and blocks guardrails without mutat
     assert.equal(insufficient.errorCode, "InsufficientTreasuryBalance");
   }
 
-  // Confirm Treasury remained 239.95 across every single declined guardrail
+  // Confirm Treasury remained 474.95 across every single declined guardrail
   const finalSnap = await adapter.loadSnapshot();
-  assert.equal(finalSnap.treasury.vaultBalanceBaseUnits, "239950000");
+  assert.equal(finalSnap.treasury.vaultBalanceBaseUnits, "474950000");
 });

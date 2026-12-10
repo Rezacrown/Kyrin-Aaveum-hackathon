@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="tusd8-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#262C3B"/>
+      <stop offset="55%" stop-color="#171B24"/>
+      <stop offset="100%" stop-color="#10131A"/>
+    </linearGradient>
+    <linearGradient id="tusd8-accent" x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF7D1"/>
+      <stop offset="55%" stop-color="#F2D778"/>
+      <stop offset="100%" stop-color="#D4B24B"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="31" fill="url(#tusd8-bg)"/>
+  <circle cx="32" cy="32" r="27.2" stroke="url(#tusd8-accent)" stroke-width="2.2"/>
+  <!-- Vertical dollar stem -->
+  <path d="M32 13.5V50.5" stroke="url(#tusd8-accent)" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- Geometric figure-8 (tUSD8 emblem) -->
+  <circle cx="32" cy="24.2" r="6.6" fill="#171B24" stroke="#FFFFFF" stroke-width="2.9"/>
+  <circle cx="32" cy="39.8" r="7.6" fill="#171B24" stroke="#FFFFFF" stroke-width="2.9"/>
+  <!-- Subtle inner dollar slash -->
+  <path d="M32 19.6V28.8M32 34.8V44.8" stroke="url(#tusd8-accent)" stroke-width="2" stroke-linecap="round"/>
+  <!-- Testnet pip in lower-right -->
+  <circle cx="48.5" cy="48.5" r="5.5" fill="#FFF3B7" stroke="#171B24" stroke-width="2"/>
+</svg>

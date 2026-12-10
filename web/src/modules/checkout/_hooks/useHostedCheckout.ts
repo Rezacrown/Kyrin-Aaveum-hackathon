@@ -70,11 +70,8 @@ export function useHostedCheckout(chargeId: string) {
   );
 
   useEffect(() => {
-    if (humanCards.length === 0) return;
-    if (!humanCards.some((c) => c.id === selectedCardId)) {
-      const preferred =
-        humanCards.find((c) => c.derivedStatus === "ACTIVE") ?? humanCards[0];
-      setSelectedCardId(preferred.id);
+    if (selectedCardId && !humanCards.some((c) => c.id === selectedCardId)) {
+      setSelectedCardId("");
     }
   }, [humanCards, selectedCardId]);
 

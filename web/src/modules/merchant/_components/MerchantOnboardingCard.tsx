@@ -121,6 +121,7 @@ export function MerchantOnboardingCard({
           label="Merchant @handle"
           htmlFor="reg-handle"
           hint="Lowercase a–z, 0–9, hyphens"
+          tooltip="Your public Confirmation of Payee (CoP) identity registered in MerchantRegistry. Spenders see @handle on Checkout and can allowlist it on cards."
           error={errors.handle}
         >
           <Input
@@ -136,6 +137,7 @@ export function MerchantOnboardingCard({
         <FormField
           label="Payout Address (tUSD8)"
           htmlFor="reg-payout"
+          tooltip="The EVM address that receives 100% of every settled Charge subtotal on QDay Aevum."
           error={errors.payoutAddress}
         >
           <Input
@@ -151,6 +153,7 @@ export function MerchantOnboardingCard({
           label="Webhook URL (Optional)"
           htmlFor="reg-webhook"
           hint="HMAC-SHA256"
+          tooltip="HTTPS endpoint that receives signed charge.settled POST notifications whenever a human or agent pays your Charge."
           error={errors.webhookUrl}
         >
           <Input

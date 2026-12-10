@@ -1,30 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { KyrinCloseIcon, KyrinPlusIcon } from "@/components/icons/KyrinUiIcons";
+import { KyrinShieldIcon, KyrinTreasuryIcon } from "@/components/icons/KyrinIcons";
+import { KyrinArrowRightIcon, KyrinPlusIcon } from "@/components/icons/KyrinUiIcons";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonBlock } from "@/components/ui/skeleton";
+import { StatusPill } from "@/components/ui/status-pill";
+import { HelpTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
+import { useKyrinStore } from "@/store/useKyrinStore";
+import { formatDateTime, formatTusd8, shortenHex } from "@/utils/currency";
 import { AgentKeyRevealModal } from "./_components/AgentKeyRevealModal";
 import { IssueCardModal } from "./_components/IssueCardModal";
-import { TreasuryHeader } from "./_components/TreasuryHeader";
+import { TreasuryAssetsPanel } from "./_components/TreasuryAssetsPanel";
 import { TreasuryTransferModal } from "./_components/TreasuryTransferModal";
-import { VirtualCardGrid } from "./_components/VirtualCardGrid";
-import { type CardFilter, useWalletWorkspace } from "./_hooks/useWalletWorkspace";
+import { useWalletWorkspace } from "./_hooks/useWalletWorkspace";
 
 export function WalletWorkspace() {
+  const moneyFlow = useKyrinStore((s) => s.moneyFlow);
   const {
-    gridRef,
     hydrated,
     loading,
     pendingAction,
     session,
     treasury,
-    filteredCards,
     counts,
-    filter,
-    setFilter,
     transferMode,
     setTransferMode,
     issueModalOpen,
@@ -37,19 +38,17 @@ export function WalletWorkspace() {
     handleDeposit,
     handleWithdraw,
     handleIssueCard,
-    handleToggleFreeze,
-    handleRevoke,
-    handleTestAgentX402,
   } = useWalletWorkspace();
+
+  const treasuryMovements = moneyFlow.filter(
+    (m) => m.kind === "TREASURY_DEPOSIT" || m.kind === "TREASURY_WITHDRAW"
+  );
 
   if (!hydrated || loading) {
     return (
       <div className="space-y-6">
-        <SkeletonBlock className="h-56" />
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <SkeletonBlock className="h-72" />
-          <SkeletonBlock className="h-72" />
-        </div>
+        <SkeletonBlock className="h-56 w-full" />
+        <SkeletonBlock className="h-72 w-full" />
       </div>
     );
   }
@@ -58,162 +57,253 @@ export function WalletWorkspace() {
     return (
       <EmptyState
         illustration="/brand/illustrations/treasury.png"
-        illustrationAlt="Editorial illustration of Kyrin Treasury vault"
-        title="Sign in with Privy to access your Treasury"
-        description="Connect with email, passkey, or an external wallet. Your embedded QDay Aevum account starts ready to transact with 0 tQDAY gas."
+        illustrationAlt="Editorial illustration of Kyrin non-custodial Treasury vault"
+        title="Sign in to manage your shared Treasury"
+        description="Pool tUSD8 once inside CardVault, fund your Human and Agent cards without balance fragmentation, and withdraw directly on-chain anytime."
         action={
-          <div className="flex flex-wrap justify-center gap-3">
-            <Button
-              type="button"
-              variant="charcoal"
-              onClick={() => void signIn("email")}
-            >
-              Sign in with Email (Privy Mock)
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void signIn("wallet")}
-            >
-              Connect EVM Wallet
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="charcoal"
+            onClick={() => void signIn("email")}
+          >
+            Sign in with Privy
+          </Button>
         }
       />
     );
   }
 
-  const filterTabs: { id: CardFilter; label: string; count: number }[] = [
-    { id: "ALL", label: "All Cards", count: counts.all },
-    { id: "HUMAN", label: "Human Cards", count: counts.human },
-    { id: "AGENT", label: "Agent Cards", count: counts.agent },
-  ];
-
   return (
     <div className="space-y-8">
-      <TreasuryHeader
-        treasury={treasury}
-        session={session}
-        onOpenDeposit={() => setTransferMode("deposit")}
-        onOpenWithdraw={() => setTransferMode("withdraw")}
-        onOpenIssueCard={() => setIssueModalOpen(true)}
-      />
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-[28px] font-medium tracking-[-0.03em] text-[#111318]">
+            Balance
+          </h1>
+          <p className="mt-1 text-[14px] text-[#4F5666]">
+            Your shared stablecoin pool in CardVault. Deposit once, spend across all Virtual Cards, and withdraw anytime.
+          </p>
+        </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="charcoal"
+            size="sm"
+            onClick={() => setTransferMode("deposit")}
+          >
+            Deposit tUSD8
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setTransferMode("withdraw")}
+          >
+            Withdraw
+          </Button>
+          <Button
+            type="button"
+            variant="cream"
+            size="sm"
+            onClick={() => setIssueModalOpen(true)}
+          >
+            <KyrinPlusIcon size={14} />
+            <span>Issue Card</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Feedback Banner */}
       {banner && (
         <div
           role="status"
           className={cn(
-            "flex items-start justify-between gap-4 rounded-2xl border px-5 py-4",
-            banner.tone === "declined"
-              ? "border-[#FECACA] bg-[#FEF2F2]/80 text-[#991B1B]"
-              : "border-[#D5E7DA] bg-[#F7FCF8] text-[#14532D]"
+            "flex items-start justify-between gap-4 rounded-2xl border px-4 py-3 text-[13px]",
+            banner.tone === "settled"
+              ? "border-[#D5E7DA] bg-[#F7FCF8] text-[#14532D]"
+              : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
           )}
         >
-          <div className="space-y-0.5">
-            <p className="font-mono text-[12px] font-semibold uppercase tracking-[0.06em]">
-              {banner.title}
-            </p>
-            <p className="text-[13.5px] leading-[1.5]">
-              {banner.detail}{" "}
-              <Link
-                href="/activity"
-                className="font-medium underline underline-offset-2"
-              >
-                Inspect in Money Flow →
-              </Link>
-            </p>
+          <div>
+            <p className="font-medium">{banner.title}</p>
+            <p className="mt-0.5 opacity-90">{banner.detail}</p>
           </div>
           <button
             type="button"
-            aria-label="Dismiss message"
             onClick={clearBanner}
-            className="cursor-pointer rounded-full p-1 hover:bg-black/5"
+            className="cursor-pointer font-mono text-[11px] underline underline-offset-2"
           >
-            <KyrinCloseIcon size={14} />
+            Dismiss
           </button>
         </div>
       )}
 
-      {/* Virtual Cards Header & Filter */}
-      <section className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EAECEE] pb-4">
+      {/* Primary Shared Treasury Summary */}
+      <section className="overflow-hidden rounded-[22px] border border-[#EFE9D2] bg-[linear-gradient(180deg,#FFFCEB_0%,#FFFFFF_78%)] p-6 sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-6">
           <div>
-            <h2 className="font-display text-[24px] font-normal tracking-[-0.03em] text-[#111318]">
-              Virtual Cards
-            </h2>
-            <p className="mt-1 text-[14px] text-[#4F5666]">
-              Scoped rules drawing from your shared Treasury. Click any Agent
-              Card test button to inspect live HTTP 402 guardrails.
+            <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-[#5F5841]">
+              <KyrinTreasuryIcon size={17} />
+              <span>Non-Custodial Shared Treasury · CardVault</span>
+            </div>
+            <div className="mt-3 flex items-baseline gap-2.5">
+              <p className="font-display text-[42px] font-medium leading-none tracking-[-0.04em] tabular-nums text-[#111318] sm:text-[48px]">
+                {formatTusd8(treasury.vaultBalanceBaseUnits)}
+              </p>
+              <span className="font-mono text-[15px] text-[#4F5666]">tUSD8</span>
+            </div>
+            <p className="mt-2 max-w-[540px] text-[13.5px] leading-[1.55] text-[#4F5666]">
+              Owned directly by{" "}
+              <code className="font-mono text-[12px] text-[#111318]">
+                {shortenHex(session.ownerAddress, 8, 6)}
+              </code>
+              . Backing <strong className="font-medium text-[#111318]">{counts.all}</strong>{" "}
+              virtual cards ({counts.human} Human · {counts.agent} Agent) without locking funds per card.
             </p>
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Filter virtual cards"
-            className="flex items-center gap-1 rounded-full border border-[#EAECEE] bg-[#FAFAFA] p-1"
+          <Link
+            href="/cards"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#EAE0B8] bg-white px-4 py-2 text-[13px] font-medium text-[#111318] transition-colors hover:bg-[#FFFCEB]"
           >
-            {filterTabs.map((tab) => {
-              const selected = filter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => setFilter(tab.id)}
-                  className={cn(
-                    "cursor-pointer rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors",
-                    selected
-                      ? "bg-[#181B22] text-white"
-                      : "text-[#4F5666] hover:text-[#111318]"
-                  )}
-                >
-                  {tab.label}{" "}
-                  <span
-                    className={cn(
-                      "ml-1 font-mono text-[11px]",
-                      selected ? "text-white/75" : "text-[#878E9E]"
-                    )}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+            <span>Manage {counts.all} Virtual Cards</span>
+            <KyrinArrowRightIcon size={14} />
+          </Link>
         </div>
 
-        <div ref={gridRef}>
-          {filteredCards.length === 0 ? (
-            <EmptyState
-              illustration="/brand/illustrations/mascot.png"
-              illustrationAlt="Editorial illustration of Kyrin goose mascot holding a virtual card"
-              title="No Virtual Cards issued yet"
-              description="Issue a Human Card for Verified Checkout or an Agent Card with strict per-tx and daily caps to let agents pay HTTP 402 endpoints safely."
-              action={
-                <Button
-                  type="button"
-                  variant="charcoal"
-                  onClick={() => setIssueModalOpen(true)}
-                  className="gap-1.5"
-                >
-                  <KyrinPlusIcon size={15} />
-                  <span>Issue First Virtual Card</span>
-                </Button>
-              }
-            />
+        <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-[#EAECEE] pt-5 sm:grid-cols-4">
+          <div>
+            <dt className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.1em] text-[#878E9E]">
+              <span>Wallet Balance</span>
+              <HelpTooltip
+                title="External Wallet (EIP-3009)"
+                content="tUSD8 currently in your connected wallet ready for gasless EIP-3009 deposit into CardVault."
+              />
+            </dt>
+            <dd className="mt-1 font-mono text-[14px] font-medium tabular-nums text-[#111318]">
+              {formatTusd8(treasury.externalWalletBalanceBaseUnits)} tUSD8
+            </dd>
+          </div>
+          <div>
+            <dt className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#878E9E]">
+              Network Gas
+            </dt>
+            <dd className="mt-1 font-mono text-[14px] font-medium text-[#15803D]">
+              0 tQDAY (Sponsored)
+            </dd>
+          </div>
+          <div>
+            <dt className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#878E9E]">
+              Platform Fee Cap
+            </dt>
+            <dd className="mt-1 font-mono text-[14px] font-medium tabular-nums text-[#111318]">
+              {(treasury.feeBps / 100).toFixed(2)}% (Max {treasury.maxFeeBps / 100}%)
+            </dd>
+          </div>
+          <div>
+            <dt className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#878E9E]">
+              Token Contract
+            </dt>
+            <dd className="mt-1 font-mono text-[13px] text-[#4F5666]">
+              {shortenHex(treasury.tokenAddress, 6, 4)}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      {/* Multi-Asset & Mainnet Scalability Table */}
+      <TreasuryAssetsPanel treasury={treasury} />
+
+      {/* Direct Escape-Hatch Guarantee */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#EAECEE] bg-[#FAFAFA] px-5 py-4">
+        <div className="flex items-start gap-3">
+          <KyrinShieldIcon size={20} className="mt-0.5" />
+          <div>
+            <p className="text-[13.5px] font-medium text-[#111318]">
+              Direct On-Chain Escape Hatch
+            </p>
+            <p className="text-[12.5px] text-[#4F5666]">
+              Even if Kyrin&apos;s relayer is offline, call{" "}
+              <code className="font-mono text-[11.5px] text-[#111318]">
+                CardVault.withdrawTreasury(amount, to)
+              </code>{" "}
+              directly from your owner address anytime.
+            </p>
+          </div>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setTransferMode("withdraw")}
+        >
+          Withdraw Funds
+        </Button>
+      </div>
+
+      {/* Deposits & Withdrawals Log */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-[18px] font-medium text-[#111318]">
+            Deposits &amp; Withdrawals ({treasuryMovements.length})
+          </h2>
+          <Link
+            href="/transactions"
+            className="text-[13px] font-medium text-[#4F5666] hover:text-[#111318]"
+          >
+            All Transactions →
+          </Link>
+        </div>
+
+        <div className="overflow-hidden rounded-2xl border border-[#EAECEE] bg-white">
+          {treasuryMovements.length === 0 ? (
+            <div className="px-6 py-8 text-center text-[13px] text-[#6B7280]">
+              No Treasury deposits or withdrawals recorded yet.
+            </div>
           ) : (
-            <VirtualCardGrid
-              cards={filteredCards}
-              pendingAction={pendingAction}
-              onToggleFreeze={(id, freeze, label) =>
-                void handleToggleFreeze(id, freeze, label)
-              }
-              onRevoke={(id, label) => void handleRevoke(id, label)}
-              onTestAgentX402={(id, scenario) =>
-                void handleTestAgentX402(id, scenario)
-              }
-            />
+            <ul className="divide-y divide-[#F0F2F5]">
+              {treasuryMovements.map((entry) => {
+                const isDeposit = entry.kind === "TREASURY_DEPOSIT";
+                return (
+                  <li
+                    key={entry.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
+                  >
+                    <div className="flex items-center gap-3">
+                      <StatusPill status={entry.status} />
+                      <div>
+                        <p className="text-[13.5px] font-medium text-[#111318]">
+                          {isDeposit
+                            ? "Deposit via EIP-3009 receiveWithAuthorization"
+                            : "Direct Treasury Withdrawal"}
+                        </p>
+                        {entry.txHash && (
+                          <p className="font-mono text-[11px] text-[#878E9E]">
+                            tx {shortenHex(entry.txHash, 10, 6)} · 0 tQDAY gas
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p
+                        className={cn(
+                          "font-mono text-[13.5px] font-medium tabular-nums",
+                          isDeposit ? "text-[#15803D]" : "text-[#111318]"
+                        )}
+                      >
+                        {isDeposit ? "+" : "-"}
+                        {formatTusd8(entry.totalBaseUnits)} tUSD8
+                      </p>
+                      <p className="font-mono text-[10.5px] text-[#878E9E]">
+                        {formatDateTime(entry.timestamp)}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
       </section>

@@ -3,7 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useKyrinStore } from "@/store/useKyrinStore";
 
-export type FlowStatusFilter = "ALL" | "SETTLED" | "DECLINED" | "TREASURY";
+export type FlowStatusFilter =
+  | "ALL"
+  | "SPENDING"
+  | "DEPOSITS"
+  | "WITHDRAWALS"
+  | "DECLINED";
 export type FlowCardTypeFilter = "ALL" | "HUMAN" | "AGENT";
 
 export function useMoneyFlow() {
@@ -30,17 +35,16 @@ export function useMoneyFlow() {
     const q = searchQuery.trim().toLowerCase();
 
     return moneyFlow.filter((entry) => {
-      if (statusFilter === "SETTLED" && entry.kind !== "CHARGE_SETTLED") {
+      if (statusFilter === "SPENDING" && entry.kind !== "CHARGE_SETTLED") {
+        return false;
+      }
+      if (statusFilter === "DEPOSITS" && entry.kind !== "TREASURY_DEPOSIT") {
+        return false;
+      }
+      if (statusFilter === "WITHDRAWALS" && entry.kind !== "TREASURY_WITHDRAW") {
         return false;
       }
       if (statusFilter === "DECLINED" && entry.kind !== "CHARGE_DECLINED") {
-        return false;
-      }
-      if (
-        statusFilter === "TREASURY" &&
-        entry.kind !== "TREASURY_DEPOSIT" &&
-        entry.kind !== "TREASURY_WITHDRAW"
-      ) {
         return false;
       }
 
@@ -70,23 +74,27 @@ export function useMoneyFlow() {
   }, [moneyFlow, statusFilter, cardTypeFilter, selectedCardId, searchQuery]);
 
   const summary = useMemo(() => {
-    let settledVolume = 0n;
+    let totalSpent = 0n;
+    let totalDeposited = 0n;
     let declinedCount = 0;
     let humanCount = 0;
     let agentCount = 0;
 
     for (const entry of moneyFlow) {
       if (entry.kind === "CHARGE_SETTLED") {
-        settledVolume += BigInt(entry.totalBaseUnits);
+        totalSpent += BigInt(entry.totalBaseUnits);
         if (entry.cardType === "AGENT") agentCount += 1;
         else if (entry.cardType === "HUMAN") humanCount += 1;
+      } else if (entry.kind === "TREASURY_DEPOSIT") {
+        totalDeposited += BigInt(entry.totalBaseUnits);
       } else if (entry.kind === "CHARGE_DECLINED") {
         declinedCount += 1;
       }
     }
 
     return {
-      settledVolumeBaseUnits: settledVolume.toString(),
+      settledVolumeBaseUnits: totalSpent.toString(),
+      depositedVolumeBaseUnits: totalDeposited.toString(),
       declinedCount,
       humanCount,
       agentCount,

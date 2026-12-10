@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { CryptoAmountInput } from "@/components/ui/crypto-amount-input";
 import { Dialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/input";
 import type { TreasurySummary } from "@/types/kyrin";
-import { formatTusd8 } from "@/utils/currency";
 import {
   depositSchema,
   extractFieldErrors,
@@ -37,6 +37,15 @@ export function TreasuryTransferModal({
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const isDeposit = mode === "deposit";
+
+  useEffect(() => {
+    if (mode !== null) {
+      setAmount("25.00");
+      setToAddress(defaultAddress);
+      setErrors({});
+      setSubmitError(null);
+    }
+  }, [mode, defaultAddress]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,45 +82,36 @@ export function TreasuryTransferModal({
     <Dialog
       open={mode !== null}
       onClose={onClose}
-      title={isDeposit ? "Gasless Deposit to Treasury" : "Withdraw from Treasury"}
+      title={isDeposit ? "Deposit to Shared Treasury" : "Withdraw from Treasury"}
       description={
         isDeposit
-          ? "Uses tUSD8 EIP-3009 receiveWithAuthorization. Zero tQDAY gas required."
-          : "Withdraw directly from your CardVault pool via EIP-712 meta-tx or direct call."
+          ? "Moves tUSD8 into your non-custodial CardVault balance using EIP-3009 receiveWithAuthorization (0 tQDAY gas)."
+          : "Pulls funds out of CardVault directly to any EVM address. No lockup or custody delay."
       }
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="rounded-xl border border-[#EFE9D2] bg-[#FFFCEB]/75 px-4 py-3 text-[12.5px] text-[#4F5666]">
-          {isDeposit ? (
-            <>
-              Available in connected wallet:{" "}
-              <strong className="font-mono font-medium text-[#111318]">
-                {formatTusd8(treasury.externalWalletBalanceBaseUnits)} tUSD8
-              </strong>
-            </>
-          ) : (
-            <>
-              Available in CardVault Treasury:{" "}
-              <strong className="font-mono font-medium text-[#111318]">
-                {formatTusd8(treasury.vaultBalanceBaseUnits)} tUSD8
-              </strong>
-            </>
-          )}
-        </div>
-
         <FormField
-          label="Amount (tUSD8)"
+          label={isDeposit ? "Deposit Amount" : "Withdrawal Amount"}
           htmlFor="treasury-amount"
-          hint="6 decimals · 0 tQDAY gas"
+          tooltip={
+            isDeposit
+              ? "Enter how much tUSD8 to pool into CardVault. All your active Human and Agent cards share this balance according to their own spending caps."
+              : "Specify how much tUSD8 to withdraw from CardVault. You can also call withdrawTreasury() directly on-chain without Kyrin's relayer."
+          }
           error={errors.amount}
         >
-          <Input
+          <CryptoAmountInput
             id="treasury-amount"
-            mono
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={setAmount}
             placeholder="25.00"
             hasError={Boolean(errors.amount)}
+            availableBaseUnits={
+              isDeposit
+                ? treasury.externalWalletBalanceBaseUnits
+                : treasury.vaultBalanceBaseUnits
+            }
+            availableLabel={isDeposit ? "Wallet" : "Treasury"}
           />
         </FormField>
 
@@ -119,6 +119,7 @@ export function TreasuryTransferModal({
           <FormField
             label="Recipient Address"
             htmlFor="withdraw-recipient"
+            tooltip="Any 0x EVM address on QDay Aevum (defaults to your connected Privy wallet)."
             error={errors.toAddress}
           >
             <Input
@@ -132,6 +133,11 @@ export function TreasuryTransferModal({
           </FormField>
         )}
 
+        <div className="flex items-center justify-between rounded-xl border border-[#EAECEE] bg-[#FAFAFA] px-3.5 py-2.5 font-mono text-[11.5px]">
+          <span className="text-[#4F5666]">Relayer Gas Fee</span>
+          <span className="font-medium text-[#15803D]">0 tQDAY (Sponsored)</span>
+        </div>
+
         {submitError && (
           <p
             role="alert"
@@ -141,13 +147,13 @@ export function TreasuryTransferModal({
           </p>
         )}
 
-        <div className="flex items-center justify-end gap-2.5 pt-2">
+        <div className="flex items-center justify-end gap-2.5 border-t border-[#EAECEE] pt-4">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" variant="charcoal" disabled={busy}>
             {busy
-              ? "Simulating EIP-712..."
+              ? "Signing EIP-712..."
               : isDeposit
                 ? "Sign & Deposit (0 tQDAY)"
                 : "Sign & Withdraw"}
