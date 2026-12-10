@@ -1,8 +1,8 @@
 # ADR-0002: 100% Gasless UX via Privy + Meta-Tx Relayer and Transparent Additive Platform Fee
 
-- **Status:** Accepted
-- **Date:** 2026-12-08
-- **Related:** `docs/glossary.md`, `docs/adr/0001-shared-multi-token-treasury-and-virtual-cards.md`, `docs/features/kyrin-v1.md`, `docs/research/qday-ecosystem-deep-dive.md`
+- **Status:** Accepted (Updated 2026-12-10)
+- **Date:** 2026-12-08 (Updated 2026-12-10)
+- **Related:** `docs/glossary.md`, `docs/adr/0001-shared-multi-token-treasury-and-virtual-cards.md`, `docs/features/kyrin-v1.md`, `docs/research/qday-ecosystem-deep-dive.md`, `docs/diagrams/end-to-end-flows.html`
 
 ## Context
 
@@ -10,13 +10,13 @@ Kyrin targets both Web2-friendly human spenders/merchants and autonomous AI agen
 
 Two real constraints shape transaction execution on Aevum Testnet today:
 1. Newly created Privy embedded wallets and AI Agent Signing Keys hold **`0 tQDAY`** (no native gas token). If card management (`issueCard`, `freeze`, `revoke`, `withdraw`) or merchant registration required native gas, email-login users would stall before making their first payment.
-2. Per `qday-io/aevum-starter-kit`, QDay does not officially support a public ERC-4337 paymaster for external hackathon contracts during Phase 1.5 testnet (`bundler.qday.info` has undocumented quirks including unstaked Kernel factories and strict header/gas-pricing behavior). Meanwhile, `tUSD8` natively supports **EIP-3009 `receiveWithAuthorization`**.
+2. Per `qday-io/aevum-starter-kit`, QDay does not officially support a public ERC-4337 paymaster for external hackathon contracts during Phase 1.5 testnet (`bundler.qday.info` has undocumented quirks including unstaked Kernel factories and strict header/gas-pricing behavior). Meanwhile, `tUSD8` natively supports **EIP-3009 `receiveWithAuthorization`** (and EIP-2612 `permit`).
 3. Sponsoring gas for every action is unsustainable in production without a clear, transparent revenue/cost-recovery mechanism.
 
 ## Decision
 
-1. **100% Gasless UX via EIP-3009 + EIP-712 Meta-Transactions (Relayer-Sponsored):**
-   - **Treasury Deposit:** Uses `tUSD8` EIP-3009 `receiveWithAuthorization` via `CardVault.depositWithAuthorization(...)` with a parameter-bound nonce so relayers cannot front-run or redirect deposits.
+1. **100% Gasless UX via EIP-3009 / EIP-2612 + EIP-712 Meta-Transactions (Relayer-Sponsored):**
+   - **Treasury Deposit:** Primary flow uses `tUSD8` EIP-3009 `receiveWithAuthorization` via `CardVault.depositWithAuthorization(...)` with a parameter-bound nonce so relayers cannot front-run or redirect deposits. `CardVault` also exposes EIP-2612 `depositWithPermit(...)` and direct ERC-20 `deposit(...)` so non-EIP-3009 tokens on Mainnet or other EVM chains remain compatible.
    - **All Owner, Card, & Merchant Actions:** Every state-changing user flow (`issueCard`, `setCardFrozen`, `revokeCard`, `updateCardAllowlist`, `withdrawTreasury`, `registerMerchant`, `updateMerchant`, `settleCharge`) exposes both:
      - a **direct permissionless `msg.sender` entrypoint** (so users retain full self-custody even if Kyrin's server is down), and
      - a **gasless `*WithSig` EIP-712 meta-transaction entrypoint** verified with strict `ownerNonce[owner]++` (or `card.spendNonce++`), `deadline`, `chainId`, and `verifyingContract`, submitted by Kyrin's Gasless Relayer using legacy (type 0) transactions.

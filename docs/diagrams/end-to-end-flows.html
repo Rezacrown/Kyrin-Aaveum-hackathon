@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 24px;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .diagram-header { margin: 0 0 14px 0; }
+    .eyebrow {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted-foreground);
+      margin: 0 0 4px 0;
+    }
+    .title {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 22px;
+      font-weight: 400;
+      margin: 0;
+      color: var(--foreground);
+    }
+    .subtitle {
+      font-size: 13px;
+      color: var(--muted-foreground);
+      margin: 4px 0 0 0;
+    }
+    .diagram-scroll { width: 100%; overflow-x: auto; }
+    svg.diagram { display: block; height: auto; }
+  </style>
+</head>
+<body>
+  <div class="diagram-header">
+    <p class="eyebrow">SEQUENCE · END-TO-END USER, AGENT &amp; MERCHANT EXECUTION</p>
+    <h1 class="title">Gasless Deposit, Card Setup &amp; Unified Settlement Sequence</h1>
+    <p class="subtitle">Shows exact message ordering across Privy/Agent Signer, Kyrin UI/x402, Gateway+Relayer, PostgreSQL 16, and CardVault (Chain 44005).</p>
+  </div>
+  <div class="diagram-scroll">
+    <svg class="diagram" viewBox="0 0 980 640" style="min-width: 840px; width: 100%;"
+         role="img" aria-labelledby="seq2-title seq2-desc"
+         xmlns="http://www.w3.org/2000/svg">
+      <title id="seq2-title">Kyrin End-to-End Payment Sequence Diagram</title>
+      <desc id="seq2-desc">Time-ordered sequence of five actors from gasless deposit and virtual card issuance to unified Charge settlement or zero-gas guardrail rejection.</desc>
+
+      <defs>
+        <marker id="seq2-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="var(--muted-foreground)" />
+        </marker>
+        <marker id="seq2-arrow-primary" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="var(--primary)" />
+        </marker>
+        <marker id="seq2-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0, 8 3, 0 6" fill="var(--link)" />
+        </marker>
+        <marker id="seq2-arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polyline points="0 0, 8 3, 0 6" fill="none" stroke="var(--muted-foreground)" stroke-width="1.2" />
+        </marker>
+      </defs>
+
+      <!-- LIFELINE CENTERS: x1=100, x2=296, x3=492, x4=688, x5=884 -->
+      <!-- Dashed vertical lifelines -->
+      <line x1="100" y1="68" x2="100" y2="576" stroke="var(--border)" stroke-dasharray="4,4" stroke-width="1" />
+      <line x1="296" y1="68" x2="296" y2="576" stroke="var(--border)" stroke-dasharray="4,4" stroke-width="1" />
+      <line x1="492" y1="68" x2="492" y2="576" stroke="var(--border)" stroke-dasharray="4,4" stroke-width="1" />
+      <line x1="688" y1="68" x2="688" y2="576" stroke="var(--border)" stroke-dasharray="4,4" stroke-width="1" />
+      <line x1="884" y1="68" x2="884" y2="576" stroke="var(--border)" stroke-dasharray="4,4" stroke-width="1" />
+
+      <!-- COMBINED ALT FRAGMENT (Pre-flight eth_call outcome) -->
+      <rect x="272" y="348" width="636" height="212" rx="6"
+            fill="color-mix(in srgb, var(--foreground) 2.5%, transparent)"
+            stroke="var(--border)" stroke-width="1" />
+      <rect x="272" y="348" width="128" height="20" rx="2" fill="var(--card)" stroke="var(--border)" stroke-width="1" />
+      <text x="336" y="362" fill="var(--foreground)" font-size="9.5" font-weight="600" font-family="ui-monospace, monospace" text-anchor="middle">ALT · PRE-FLIGHT</text>
+      <text x="412" y="362" fill="var(--primary)" font-size="9.5" font-family="ui-monospace, monospace">[eth_call SUCCEEDS — WITHIN CAPS &amp; COP VERIFIED]</text>
+
+      <!-- ALT divider line -->
+      <line x1="272" y1="472" x2="908" y2="472" stroke="var(--border)" stroke-dasharray="5,4" stroke-width="1" />
+      <text x="284" y="488" fill="var(--muted-foreground)" font-size="9.5" font-family="ui-monospace, monospace">[eth_call REVERTS — MaxPerTx / DailyLimit / CardFrozen / MerchantNotAllowed]</text>
+
+      <!-- ACTIVATION BARS -->
+      <rect x="488" y="96" width="8" height="52" rx="2" fill="var(--card)" stroke="var(--muted-foreground)" stroke-width="1" />
+      <rect x="488" y="176" width="8" height="44" rx="2" fill="var(--card)" stroke="var(--muted-foreground)" stroke-width="1" />
+      <rect x="488" y="296" width="8" height="248" rx="2" fill="color-mix(in srgb, var(--primary) 16%, var(--card))" stroke="var(--primary)" stroke-width="1" />
+      <rect x="880" y="384" width="8" height="32" rx="2" fill="color-mix(in srgb, var(--primary) 16%, var(--card))" stroke="var(--primary)" stroke-width="1" />
+
+      <!-- ================= SEQUENCE MESSAGES (strictly top to bottom) ================= -->
+      <!-- 1. Deposit EIP-3009 -->
+      <line x1="100" y1="104" x2="486" y2="104" stroke="var(--link)" stroke-width="1.3" marker-end="url(#seq2-arrow-link)" />
+      <rect x="196" y="84" width="196" height="14" rx="2" fill="var(--background)" />
+      <text x="294" y="94" fill="var(--foreground)" font-size="9.5" font-family="ui-monospace, monospace" text-anchor="middle">1. SIGN EIP-3009 DEPOSIT (0 GAS)</text>
+
+      <line x1="496" y1="124" x2="882" y2="124" stroke="var(--muted-foreground)" stroke-width="1.2" marker-end="url(#seq2-arrow)" />
+      <rect x="596" y="106" width="188" height="14" rx="2" fill="var(--background)" />
+      <text x="690" y="116" fill="var(--muted-foreground)" font-size="9.5" font-family="ui-monospace, monospace" text-anchor="middle">depositWithAuthorization()</text>
+
+      <line x1="496" y1="142" x2="686" y2="142" stroke="var(--muted-foreground)" stroke-width="1.1" stroke-dasharray="4,3" marker-end="url(#seq2-arrow-open)" />
+      <rect x="536" y="128" width="116" height="12" rx="2" fill="var(--background)" />
+      <text x="594" y="137" fill="var(--muted-foreground)" font-size="8.5" font-family="ui-monospace, monospace" text-anchor="middle">ledger_events (IN)</text>
+
+      <!-- 2. Issue Virtual Card (3-step stepper -> IssueCardMeta) -->
+      <line x1="100" y1="184" x2="486" y2="184" stroke="var(--link)" stroke-width="1.3" marker-end="url(#seq2-arrow-link)" />
+      <rect x="176" y="164" width="236" height="14" rx="2" fill="var(--background)" />
+      <text x="294" y="174" fill="var(--foreground)" font-size="9.5" font-family="ui-monospace, monospace" text-anchor="middle">2. STEPPER -&gt; SIGN IssueCardMeta</text>
+
+      <line x1="496" y1="204" x2="882" y2="204" stroke="var(--muted-foreground)" stroke-width="1.2" marker-end="url(#seq2-arrow)" />
+      <rect x="572" y="186" width="232" height="14" rx="2" fill="var(--background)" />
+      <text x="688" y="196" fill="var(--muted-foreground)" font-size="9.5" font-family="ui-monospace, monospace" text-anchor="middle">issueCardWithSig() + mirror PG</text>
+
+      <!-- 3. Fetch Charge (Checkout /pay/:id or HTTP 402) -->
+      <line x1="296" y1="248" x2="486" y2="248" stroke="var(--muted-foreground)" stroke-width="1.2" marker-end="url(#seq2-arrow)" />
+      <rect x="318" y="228" width="148" height="14" rx="2" fill="var(--background)" />
+      <text x="392" y="238" fill="var(--foreground)" font-size="9.5" font-family="ui-monospace, monospace" text-anchor="middle">3. GET /pay/:id OR x402</text>
+
+      <line x1="486" y1="270" x2="298" y2="270" stroke="var(--muted-foreground)" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#seq2-arrow)" />
+      <rect x="308" y="254" width="168" height="14" rx="2" fill="var(--background)" />
+      <text x="392" y="264" fill="var(--muted-foreground)" font-size="9" font-family="ui-monospace, monospace" text-anchor="middle">ChargeQuote + 0.50% Fee</text>
+
+      <!-- 4. Sign CardSpendIntent (Human Picker or KYRIN_AGENT_KEY) -->
+      <line x1="100" y1="304" x2="486" y2="304" stroke="var(--primary)" stroke-width="1.5" marker-end="url(#seq2-arrow-primary)" />
+      <rect x="172" y="284" width="244" height="14" rx="2" fill="var(--background)" />
+      <text x="294" y="294" fill="var(--primary)" font-size="9.5" font-family="ui-monospace, monospace" text-anchor="middle">4. SIGN CardSpendIntent (maxFee)</text>
+
+      <!-- 5. eth_call pre-flight simulation -->
+      <line x1="496" y1="330" x2="882" y2="330" stroke="var(--link)" stroke-width="1.3" marker-end="url(#seq2-arrow-link)" />
+      <rect x="572" y="312" width="232" height="14" rx="2" fill="var(--background)" />
+      <text x="688" y="322" fill="var(--link)" font-size="9.5" font-family="ui-monospace, monospace" text-anchor="middle">5. eth_call simulate settleCharge()</text>
+
+      <!-- ALT Region 1: SUCCESS -->
+      <line x1="496" y1="392" x2="878" y2="392" stroke="var(--primary)" stroke-width="1.5" marker-end="url(#seq2-arrow-primary)" />
+      <rect x="556" y="374" width="264" height="14" rx="2" fill="var(--background)" />
+      <text x="688" y="384" fill="var(--primary)" font-size="9.5" font-family="ui-monospace, monospace" text-anchor="middle">6a. Relay settleCharge (100% net + 0.5%)</text>
+
+      <line x1="878" y1="414" x2="498" y2="414" stroke="var(--primary)" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#seq2-arrow-primary)" />
+      <rect x="614" y="398" width="148" height="14" rx="2" fill="var(--background)" />
+      <text x="688" y="408" fill="var(--muted-foreground)" font-size="9" font-family="ui-monospace, monospace" text-anchor="middle">ChargeSettled + txHash</text>
+
+      <line x1="496" y1="436" x2="686" y2="436" stroke="var(--muted-foreground)" stroke-width="1.2" marker-end="url(#seq2-arrow)" />
+      <rect x="518" y="420" width="148" height="14" rx="2" fill="var(--background)" />
+      <text x="592" y="430" fill="var(--muted-foreground)" font-size="9" font-family="ui-monospace, monospace" text-anchor="middle">SETTLED + HMAC Webhook</text>
+
+      <line x1="486" y1="454" x2="298" y2="454" stroke="var(--primary)" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#seq2-arrow-primary)" />
+      <rect x="320" y="438" width="144" height="14" rx="2" fill="var(--background)" />
+      <text x="392" y="448" fill="var(--primary)" font-size="9" font-family="ui-monospace, monospace" text-anchor="middle">HTTP 200 + Receipt</text>
+
+      <!-- ALT Region 2: REVERT / DECLINED -->
+      <line x1="496" y1="518" x2="686" y2="518" stroke="var(--muted-foreground)" stroke-width="1.2" marker-end="url(#seq2-arrow)" />
+      <rect x="506" y="500" width="172" height="14" rx="2" fill="var(--background)" />
+      <text x="592" y="510" fill="var(--muted-foreground)" font-size="9" font-family="ui-monospace, monospace" text-anchor="middle">6b. Insert BLOCKED (0 gas)</text>
+
+      <line x1="486" y1="544" x2="298" y2="544" stroke="var(--muted-foreground)" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#seq2-arrow)" />
+      <rect x="304" y="526" width="176" height="14" rx="2" fill="var(--background)" />
+      <text x="392" y="536" fill="var(--muted-foreground)" font-size="9" font-family="ui-monospace, monospace" text-anchor="middle">HTTP 402/403 (Charge OPEN)</text>
+
+      <!-- ================= ACTOR BOXES AT TOP ================= -->
+      <!-- Actor 1 -->
+      <rect x="24" y="16" width="152" height="52" rx="6" fill="var(--background)" />
+      <rect x="24" y="16" width="152" height="52" rx="6" fill="var(--card)" stroke="var(--border)" stroke-width="1" />
+      <text x="100" y="38" fill="var(--foreground)" font-size="12" font-weight="600" text-anchor="middle">Owner / Agent</text>
+      <text x="100" y="54" fill="var(--muted-foreground)" font-size="9" font-family="ui-monospace, monospace" text-anchor="middle">Privy / AGENT_KEY</text>
+
+      <!-- Actor 2 -->
+      <rect x="220" y="16" width="152" height="52" rx="6" fill="var(--background)" />
+      <rect x="220" y="16" width="152" height="52" rx="6" fill="var(--card)" stroke="var(--border)" stroke-width="1" />
+      <text x="296" y="38" fill="var(--foreground)" font-size="12" font-weight="600" text-anchor="middle">Checkout / x402</text>
+      <text x="296" y="54" fill="var(--muted-foreground)" font-size="9" font-family="ui-monospace, monospace" text-anchor="middle">/pay/:id · HTTP 402</text>
+
+      <!-- Actor 3 (Focal) -->
+      <rect x="416" y="16" width="152" height="52" rx="6" fill="var(--background)" />
+      <rect x="416" y="16" width="152" height="52" rx="6" fill="color-mix(in srgb, var(--primary) 9%, var(--card))" stroke="var(--primary)" stroke-width="1.2" />
+      <text x="492" y="38" fill="var(--foreground)" font-size="12" font-weight="600" text-anchor="middle">Gateway &amp; Relayer</text>
+      <text x="492" y="54" fill="var(--primary)" font-size="9" font-family="ui-monospace, monospace" text-anchor="middle">Verify · Sim · Relay</text>
+
+      <!-- Actor 4 -->
+      <rect x="612" y="16" width="152" height="52" rx="6" fill="var(--background)" />
+      <rect x="612" y="16" width="152" height="52" rx="6" fill="color-mix(in srgb, var(--foreground) 5%, var(--background))" stroke="var(--muted-foreground)" stroke-width="1" />
+      <text x="688" y="38" fill="var(--foreground)" font-size="12" font-weight="600" text-anchor="middle">PostgreSQL 16</text>
+      <text x="688" y="54" fill="var(--muted-foreground)" font-size="9" font-family="ui-monospace, monospace" text-anchor="middle">Read Model + Logs</text>
+
+      <!-- Actor 5 (Focal) -->
+      <rect x="808" y="16" width="152" height="52" rx="6" fill="var(--background)" />
+      <rect x="808" y="16" width="152" height="52" rx="6" fill="color-mix(in srgb, var(--primary) 9%, var(--card))" stroke="var(--primary)" stroke-width="1.2" />
+      <text x="884" y="38" fill="var(--foreground)" font-size="12" font-weight="600" text-anchor="middle">CardVault + CoP</text>
+      <text x="884" y="54" fill="var(--primary)" font-size="9" font-family="ui-monospace, monospace" text-anchor="middle">QDay Aevum 44005</text>
+
+      <!-- BOTTOM LEGEND -->
+      <line x1="24" y1="596" x2="956" y2="596" stroke="var(--card-border)" stroke-width="1" />
+      <text x="24" y="616" fill="var(--muted-foreground)" font-size="9.5" font-family="ui-monospace, monospace" letter-spacing="0.12em">LEGEND</text>
+      <line x1="92" y1="612" x2="124" y2="612" stroke="var(--primary)" stroke-width="1.5" marker-end="url(#seq2-arrow-primary)" />
+      <text x="132" y="616" fill="var(--muted-foreground)" font-size="10">Signed payment intent &amp; on-chain settlement</text>
+      <line x1="406" y1="612" x2="438" y2="612" stroke="var(--muted-foreground)" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#seq2-arrow)" />
+      <text x="446" y="616" fill="var(--muted-foreground)" font-size="10">Response / async receipt</text>
+      <line x1="606" y1="612" x2="638" y2="612" stroke="var(--link)" stroke-width="1.3" marker-end="url(#seq2-arrow-link)" />
+      <text x="646" y="616" fill="var(--muted-foreground)" font-size="10">EIP-712/3009 client signature or eth_call</text>
+    </svg>
+  </div>
+</body>
+</html>
