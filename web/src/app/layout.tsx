@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Sans, JetBrains_Mono } from "next/font/google";
 import type { ReactNode } from "react";
+import { KyrinPrivyProvider } from "@/integrations/privy/KyrinPrivyProvider";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -30,7 +31,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${dmSans.variable} ${jetbrains.variable}`}>
       <body className="min-h-screen bg-white text-[#111318] antialiased selection:bg-[#FFF0CE] selection:text-[#111318]">
-        {children}
+        <KyrinPrivyProvider>{children}</KyrinPrivyProvider>
       </body>
     </html>
   );

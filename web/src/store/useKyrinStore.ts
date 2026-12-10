@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { cacheSessionAgentKey } from "@/integrations/privy/privyBridge";
 import { kyrinService } from "@/services/client/kyrinService";
 import type { SimulateAgentAttemptRequest } from "@/services/kyrinAdapter";
 import type {
@@ -180,6 +181,9 @@ export const useKyrinStore = create<KyrinStoreState>((set, get) => ({
     set({ pendingAction: "issueCard" });
     try {
       const { card } = await kyrinService.issueCard(input);
+      if (clientPrivateKey) {
+        cacheSessionAgentKey(card.id, clientPrivateKey);
+      }
       set((s) => ({
         cards: [card, ...s.cards],
         ephemeralAgentKey: clientPrivateKey

@@ -45,6 +45,8 @@ import {
   splitSignature,
 } from "../src/index";
 import {
+  apiKeys,
+  charges,
   closeDb,
   createDb,
   indexerCursors,
@@ -628,6 +630,8 @@ test("live Hardhat Shanghai EVM parity for EIP-712/3009/2612 builders, nonces, f
     // 5. Reconcile all real Hardhat events into PostgreSQL 16 via syncChainEvents!
     await runMigrationsAndSeedAssets(db, LOCAL_HARDHAT_CHAIN_ID, mockUsd8Addr);
     await db.delete(ledgerEvents).where(eq(ledgerEvents.chainId, LOCAL_HARDHAT_CHAIN_ID));
+    await db.delete(charges).where(eq(charges.chainId, LOCAL_HARDHAT_CHAIN_ID));
+    await db.delete(apiKeys).where(eq(apiKeys.chainId, LOCAL_HARDHAT_CHAIN_ID));
     await db.delete(virtualCards).where(eq(virtualCards.chainId, LOCAL_HARDHAT_CHAIN_ID));
     await db.delete(merchants).where(eq(merchants.chainId, LOCAL_HARDHAT_CHAIN_ID));
     await db.delete(indexerCursors).where(eq(indexerCursors.chainId, LOCAL_HARDHAT_CHAIN_ID));
