@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+
+/// @title MockTokenB
+/// @notice Secondary 6-decimal ERC-20 mock for testing cross-token ISettlementRouter flows.
+contract MockTokenB is ERC20 {
+    constructor() ERC20("Mock Token B", "mUSDB") {}
+
+    function decimals() public pure override returns (uint8) {
+        return 6;
+    }
+
+    function mint(address to, uint256 amount) external {
+        _mint(to, amount);
+    }
+}

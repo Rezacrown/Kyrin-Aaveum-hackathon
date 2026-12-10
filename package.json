@@ -14,7 +14,9 @@
     "start": "pnpm --filter web start",
     "typecheck": "pnpm -r typecheck",
     "example": "pnpm --filter examples run",
-    "check:shanghai": "node tools/check-shanghai.mjs contracts/out"
+    "contracts:compile": "pnpm --filter contracts compile",
+    "contracts:test": "pnpm --filter contracts test",
+    "check:shanghai": "node tools/check-shanghai.mjs contracts/artifacts/src"
   },
   "pnpm": {
     "overrides": {
