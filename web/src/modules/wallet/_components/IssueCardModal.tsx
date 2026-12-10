@@ -697,12 +697,25 @@ export function IssueCardModal({
           )}
 
           {step < 3 ? (
-            <Button type="button" variant="charcoal" onClick={handleNext}>
+            <Button
+              key="step-continue-btn"
+              type="button"
+              variant="charcoal"
+              onClick={(e) => {
+                e.preventDefault();
+                handleNext();
+              }}
+            >
               <span>Continue</span>
               <KyrinArrowRightIcon size={14} />
             </Button>
           ) : (
-            <Button type="submit" variant="charcoal" disabled={busy}>
+            <Button
+              key="step-submit-btn"
+              type="submit"
+              variant="charcoal"
+              disabled={busy}
+            >
               {busy ? "Signing IssueCardMeta..." : "Issue Virtual Card"}
             </Button>
           )}
