@@ -266,7 +266,11 @@ export function getPublicClient(config: KyrinServerConfig): PublicClient {
 
   const client = createPublicClient({
     chain,
-    transport: http(config.rpcUrl, { timeout: 15_000, retryCount: 2 }),
+    transport: http(config.rpcUrl, {
+      timeout: 25_000,
+      retryCount: 4,
+      retryDelay: 500,
+    }),
     cacheTime: 0,
   });
 

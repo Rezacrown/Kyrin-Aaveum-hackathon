@@ -216,18 +216,21 @@ export function IssueCardModal({
     createInitialForm(defaultCardType)
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setStep(1);
       setForm(createInitialForm(defaultCardType));
       setErrors({});
+      setSubmitError(null);
     }
   }, [open, defaultCardType]);
 
   const switchCardType = (nextType: CardType) => {
     setForm(createInitialForm(nextType));
     setErrors({});
+    setSubmitError(null);
   };
 
   const validateFields = (keys: string[]): boolean => {
@@ -250,6 +253,7 @@ export function IssueCardModal({
   };
 
   const handleNext = () => {
+    setSubmitError(null);
     if (step === 1) {
       if (validateFields(["label", "customSignerAddress"])) {
         setStep(2);
@@ -275,7 +279,14 @@ export function IssueCardModal({
       return;
     }
     setErrors({});
-    await onSubmit(form);
+    setSubmitError(null);
+    try {
+      await onSubmit(form);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Failed to issue virtual card."
+      );
+    }
   };
 
   const previewCard: VirtualCard = useMemo(() => {
@@ -718,6 +729,15 @@ export function IssueCardModal({
               </dl>
             </div>
           </div>
+        )}
+
+        {submitError && (
+          <p
+            role="alert"
+            className="break-words [overflow-wrap:anywhere] rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-[12.5px] text-[#B91C1C]"
+          >
+            {submitError}
+          </p>
         )}
 
         {/* Stepper Footer Navigation */}

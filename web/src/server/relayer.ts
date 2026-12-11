@@ -213,7 +213,11 @@ export function getRelayerSigner(config: KyrinServerConfig): CachedRelayerEntry 
     const walletClient = createWalletClient({
       account,
       chain,
-      transport: http(config.rpcUrl, { timeout: 20_000 }),
+      transport: http(config.rpcUrl, {
+        timeout: 25_000,
+        retryCount: 3,
+        retryDelay: 500,
+      }),
     });
     entry = { account, walletClient };
     globalThis.__kyrinRelayerCache.set(cacheKey, entry);
@@ -283,24 +287,24 @@ export async function simulateAndSubmitRelayerTx<
     }
 
     const isLocal = params.config.chainId === LOCAL_HARDHAT_CHAIN_ID;
-    const [nonce, rpcGasPrice, estimatedGas] = await Promise.all([
-      params.publicClient.getTransactionCount({
-        address: account.address,
-        blockTag: "latest",
-      }),
-      params.publicClient.getGasPrice(),
+    const nonce = await params.publicClient.getTransactionCount({
+      address: account.address,
+      blockTag: "latest",
+    });
+    const rpcGasPrice = await params.publicClient
+      .getGasPrice()
+      .catch(() => 1_000_000_000n);
+    const estimatedGas = await params.publicClient
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      params.publicClient
-        .estimateContractGas({
-          account,
-          address: params.address,
-          abi: params.abi,
-          functionName: params.functionName,
-          args: params.args,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any)
-        .catch(() => sim.request.gas),
-    ]);
+      .estimateContractGas({
+        account,
+        address: params.address,
+        abi: params.abi,
+        functionName: params.functionName,
+        args: params.args,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any)
+      .catch(() => sim.request.gas);
 
     const gasWithBuffer = estimatedGas
       ? (estimatedGas * 125n) / 100n
