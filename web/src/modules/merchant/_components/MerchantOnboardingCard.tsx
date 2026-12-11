@@ -37,6 +37,47 @@ export function MerchantOnboardingCard({
   const [webhookUrl, setWebhookUrl] = useState("https://api.kafeshop.dev/webhooks/kyrin");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [txProgress, setTxProgress] = useState<{
+    stage: string;
+    message: string;
+    txHash?: string;
+    explorerUrl?: string;
+  } | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  useEffect(() => {
+    const onProgress = (e: Event) => {
+      const detail = (e as CustomEvent<{
+        action?: string;
+        stage?: string;
+        message?: string;
+        txHash?: string;
+        explorerUrl?: string;
+      }>).detail;
+      if (detail?.action === "registerMerchant" && detail.message) {
+        setTxProgress({
+          stage: detail.stage ?? "working",
+          message: detail.message,
+          txHash: detail.txHash,
+          explorerUrl: detail.explorerUrl,
+        });
+      }
+    };
+    window.addEventListener("kyrin:tx-progress", onProgress);
+    return () => window.removeEventListener("kyrin:tx-progress", onProgress);
+  }, []);
+
+  useEffect(() => {
+    if (!busy) {
+      setElapsedSec(0);
+      return;
+    }
+    const started = Date.now();
+    const id = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - started) / 1000));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [busy]);
 
   useEffect(() => {
     if (
@@ -184,6 +225,36 @@ export function MerchantOnboardingCard({
           />
         </FormField>
 
+        {busy && txProgress && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] px-3.5 py-2.5 text-[12.5px] text-[#334155]"
+          >
+            <span className="flex items-center gap-2">
+              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-[#16A34A]" />
+              <span>{txProgress.message}</span>
+            </span>
+            <span className="flex items-center gap-2 font-mono text-[11.5px] text-[#64748B]">
+              {txProgress.txHash && (
+                txProgress.explorerUrl ? (
+                  <a
+                    href={txProgress.explorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline decoration-dotted hover:text-[#111318]"
+                  >
+                    {shortenHex(txProgress.txHash, 6)}
+                  </a>
+                ) : (
+                  <span>{shortenHex(txProgress.txHash, 6)}</span>
+                )
+              )}
+              <span>{elapsedSec}s</span>
+            </span>
+          </div>
+        )}
+
         {submitError && (
           <p
             role="alert"
@@ -195,7 +266,13 @@ export function MerchantOnboardingCard({
 
         <div className="pt-2">
           <Button type="submit" variant="charcoal" disabled={busy}>
-            {busy ? "Signing RegisterMerchantMeta..." : "Register @handle (0 tQDAY)"}
+            {busy
+              ? txProgress?.stage === "confirming"
+                ? `Confirming on QDay Aevum (${elapsedSec}s)...`
+                : txProgress?.stage === "broadcasting"
+                  ? "Broadcasting via Relayer..."
+                  : "Signing RegisterMerchantMeta..."
+              : "Register @handle (0 tQDAY)"}
           </Button>
         </div>
       </form>

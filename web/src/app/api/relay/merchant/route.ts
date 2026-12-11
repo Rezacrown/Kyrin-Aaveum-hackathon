@@ -101,7 +101,9 @@ export async function POST(req: Request) {
         });
       }
 
+      const asyncMode = config.chainId !== 31337;
       const { txHash } = await simulateAndSubmitRelayerTx({
+        broadcastOnly: asyncMode,
         config,
         publicClient,
         address: config.merchantRegistryAddress,
@@ -136,7 +138,7 @@ export async function POST(req: Request) {
           preferredToken,
           webhookUrl,
           webhookSecret,
-          active: true,
+          active: !asyncMode,
         })
         .onConflictDoUpdate({
           target: [merchants.chainId, merchants.handleHash],
@@ -148,7 +150,7 @@ export async function POST(req: Request) {
             managedQuoteKeyEnc: parsed.sealedQuoteKey ?? null,
             preferredToken,
             ...(webhookUrl !== null ? { webhookUrl } : {}),
-            active: true,
+            active: !asyncMode,
             updatedAt: new Date(),
           },
         })
@@ -157,6 +159,8 @@ export async function POST(req: Request) {
       const txHashLower = txHash.toLowerCase();
       return NextResponse.json({
         txHash: txHashLower,
+        status: asyncMode ? "PENDING" : "CONFIRMED",
+        handleHash,
         explorerUrl: getExplorerTxUrl(config.chainId, txHashLower),
         merchant: mapMerchantRow(merchantRow),
       });

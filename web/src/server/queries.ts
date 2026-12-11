@@ -625,6 +625,7 @@ export async function getMerchantProfileBundle(params: {
       and(
         eq(merchants.chainId, params.chainId),
         eq(merchants.ownerAddress, owner),
+        eq(merchants.active, true),
       ),
     )
     .orderBy(desc(merchants.createdAt))

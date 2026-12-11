@@ -638,7 +638,7 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
       ]);
 
       const validAfter = 0n;
-      const validBefore = nowSec + 600n;
+      const validBefore = nowSec + 3600n;
       const salt = randomBytes32Hex();
 
       const typedData = buildDepositWithAuthorizationTypedData({
@@ -709,7 +709,7 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         getChainNowSeconds(client),
       ]);
 
-      const deadline = nowSec + 600n;
+      const deadline = nowSec + 3600n;
       const typedData = buildWithdrawTreasuryTypedData({
         chainId: cfg.chainId,
         cardVault: cfg.contracts.cardVault,
@@ -783,7 +783,7 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         getChainNowSeconds(client),
       ]);
 
-      const deadline = nowSec + 600n;
+      const deadline = nowSec + 3600n;
       const typedData = buildIssueCardTypedData({
         chainId: cfg.chainId,
         cardVault: cfg.contracts.cardVault,
@@ -857,7 +857,7 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         getChainNowSeconds(client),
       ]);
 
-      const deadline = nowSec + 600n;
+      const deadline = nowSec + 3600n;
       const typedData = buildSetCardFrozenTypedData({
         chainId: cfg.chainId,
         cardVault: cfg.contracts.cardVault,
@@ -915,7 +915,7 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         getChainNowSeconds(client),
       ]);
 
-      const deadline = nowSec + 600n;
+      const deadline = nowSec + 3600n;
       const typedData = buildRevokeCardTypedData({
         chainId: cfg.chainId,
         cardVault: cfg.contracts.cardVault,
@@ -956,6 +956,24 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
     },
 
     async registerMerchant(input: RegisterMerchantRequest) {
+      const emitProgress = (detail: {
+        action: string;
+        stage: "preparing" | "signing" | "broadcasting" | "confirming" | "confirmed" | "error";
+        message: string;
+        txHash?: string;
+        explorerUrl?: string;
+      }) => {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("kyrin:tx-progress", { detail }));
+        }
+      };
+
+      emitProgress({
+        action: "registerMerchant",
+        stage: "preparing",
+        message: "Preparing merchant registration...",
+      });
+
       const { owner, token, cfg, client } = await requireAuthContext();
       const normalized = normalizeHandle(input.handle);
       const payoutAddress = getAddress(input.payoutAddress.trim());
@@ -986,13 +1004,18 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         !prepBody?.handleHash ||
         !prepBody?.sealedQuoteKey
       ) {
+        emitProgress({
+          action: "registerMerchant",
+          stage: "error",
+          message: "Failed to prepare merchant registration.",
+        });
         throw new Error(
           extractErrorMessage(prepBody, "Failed to prepare merchant registration."),
         );
       }
 
       const nowSec = await getChainNowSeconds(client);
-      const deadline = nowSec + 600n;
+      const deadline = nowSec + 3600n;
       const quoteSigner = getAddress(prepBody.quoteSignerAddress);
 
       const typedData = buildRegisterMerchantTypedData({
@@ -1007,10 +1030,22 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         deadline,
       });
 
+      emitProgress({
+        action: "registerMerchant",
+        stage: "signing",
+        message: "Sign RegisterMerchantMeta (EIP-712) in your wallet...",
+      });
+
       const signature = await signTypedDataWithActiveWallet(
         typedData,
         cfg.chainId,
       );
+
+      emitProgress({
+        action: "registerMerchant",
+        stage: "broadcasting",
+        message: "Broadcasting gasless meta-tx via Kyrin Relayer...",
+      });
 
       const relayRes = await authFetch("/api/relay/merchant", {
         method: "POST",
@@ -1033,16 +1068,88 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
 
       const relayBody = await readJsonSafe<{
         merchant?: MerchantProfile;
+        status?: string;
+        txHash?: Hex;
+        explorerUrl?: string;
+        handleHash?: Hex;
         error?: string;
       }>(relayRes);
 
       if (!relayRes.ok || !relayBody?.merchant) {
+        emitProgress({
+          action: "registerMerchant",
+          stage: "error",
+          message: "Merchant registration failed.",
+        });
         throw new Error(
           extractErrorMessage(relayBody, "Merchant registration failed."),
         );
       }
 
-      return { merchant: relayBody.merchant };
+      if (relayBody.status !== "PENDING" || !relayBody.txHash) {
+        emitProgress({
+          action: "registerMerchant",
+          stage: "confirmed",
+          message: "Merchant registered on-chain!",
+          txHash: relayBody.txHash,
+          explorerUrl: relayBody.explorerUrl,
+        });
+        return { merchant: relayBody.merchant };
+      }
+
+      emitProgress({
+        action: "registerMerchant",
+        stage: "confirming",
+        message: "Broadcasted! Polling QDay Aevum for block confirmation...",
+        txHash: relayBody.txHash,
+        explorerUrl: relayBody.explorerUrl,
+      });
+
+      // Broadcast done; poll until the testnet includes it (can take minutes).
+      const deadlineMs = Date.now() + 15 * 60_000;
+      while (Date.now() < deadlineMs) {
+        await new Promise((r) => setTimeout(r, 2_000));
+        const q = new URLSearchParams({
+          txHash: relayBody.txHash,
+          owner,
+          handleHash: relayBody.handleHash ?? prepBody.handleHash,
+        });
+        const stRes = await authFetch(`/api/relay/status?${q.toString()}`, {
+          token,
+          owner,
+        }).catch(() => null);
+        const st = stRes
+          ? await readJsonSafe<{
+              status?: string;
+              merchant?: MerchantProfile | null;
+              reason?: string;
+              error?: string;
+            }>(stRes)
+          : null;
+        if (st?.status === "SUCCESS") {
+          emitProgress({
+            action: "registerMerchant",
+            stage: "confirmed",
+            message: "Confirmed on QDay Aevum!",
+            txHash: relayBody.txHash,
+            explorerUrl: relayBody.explorerUrl,
+          });
+          return { merchant: st.merchant ?? relayBody.merchant };
+        }
+        if (st?.status === "REVERTED") {
+          emitProgress({
+            action: "registerMerchant",
+            stage: "error",
+            message: st.reason ?? "Transaction reverted on-chain.",
+            txHash: relayBody.txHash,
+            explorerUrl: relayBody.explorerUrl,
+          });
+          throw new Error(st.reason ?? "Merchant registration reverted on-chain.");
+        }
+      }
+      throw new Error(
+        `Registration tx ${relayBody.txHash} is still pending on the testnet. Refresh in a minute; it should still confirm.`,
+      );
     },
 
     async updateWebhook(webhookUrl) {

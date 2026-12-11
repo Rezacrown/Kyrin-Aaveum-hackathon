@@ -246,6 +246,8 @@ export async function simulateAndSubmitRelayerTx<
   functionName: string;
   args: readonly unknown[];
   tokenSymbol?: string;
+  /** Return right after broadcast (receipt is null); caller polls /api/relay/status. */
+  broadcastOnly?: boolean;
 }): Promise<{
   txHash: Hex;
   receipt: TransactionReceipt;
@@ -287,10 +289,19 @@ export async function simulateAndSubmitRelayerTx<
     }
 
     const isLocal = params.config.chainId === LOCAL_HARDHAT_CHAIN_ID;
-    const nonce = await params.publicClient.getTransactionCount({
+    const latestNonce = await params.publicClient.getTransactionCount({
       address: account.address,
       blockTag: "latest",
     });
+    // Queue behind txs the node already holds in its pool (the testnet can take
+    // minutes to include them) instead of replacing them. If the pool lost a tx,
+    // pending == latest and we naturally reuse the free nonce.
+    const nonce = isLocal
+      ? latestNonce
+      : await params.publicClient
+          .getTransactionCount({ address: account.address, blockTag: "pending" })
+          .then((p) => (p > latestNonce ? p : latestNonce))
+          .catch(() => latestNonce);
     const rpcGasPrice = await params.publicClient
       .getGasPrice()
       .catch(() => 1_000_000_000n);
@@ -309,21 +320,11 @@ export async function simulateAndSubmitRelayerTx<
     const gasWithBuffer = estimatedGas
       ? (estimatedGas * 125n) / 100n
       : undefined;
-    const pendingCount = isLocal
-      ? nonce
-      : await params.publicClient
-          .getTransactionCount({ address: account.address, blockTag: "pending" })
-          .catch(() => nonce);
-    const stuckAtNonce = pendingCount > nonce;
-    const floorGasPrice = isLocal
+    const baseGasPrice = isLocal
       ? rpcGasPrice
       : (rpcGasPrice * 13n) / 10n > 1_300_000_000n
         ? (rpcGasPrice * 13n) / 10n
         : 1_300_000_000n;
-    // A stuck pending tx at this nonce needs a >=10% bump to be replaced.
-    const baseGasPrice = stuckAtNonce
-      ? (floorGasPrice * 20n) / 10n
-      : floorGasPrice;
 
     const sendWithGasPrice = async (gasPrice: bigint): Promise<Hex> => {
       try {
@@ -364,6 +365,15 @@ export async function simulateAndSubmitRelayerTx<
 
     let txHash = await sendWithGasPrice(baseGasPrice);
     let receipt: TransactionReceipt;
+
+    if (params.broadcastOnly) {
+      return {
+        txHash,
+        // Intentionally null: broadcastOnly callers must not read the receipt.
+        receipt: null as unknown as TransactionReceipt,
+        simResult: sim.result,
+      };
+    }
 
     if (isLocal) {
       receipt = await params.publicClient.waitForTransactionReceipt({
