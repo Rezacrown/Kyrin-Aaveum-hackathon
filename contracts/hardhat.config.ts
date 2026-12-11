@@ -29,9 +29,15 @@ const config: HardhatUserConfig = {
       chainId: 31337,
     },
     aevum: {
-      url: process.env.AEVUM_RPC_URL || "https://rpc-test.qday.info",
+      url: process.env.AEVUM_RPC_URL || process.env.RPC_URL || "https://rpc-test.qday.info",
       chainId: 44005,
-      accounts: process.env.DEPLOYER_PRIVATE_KEY ? [process.env.DEPLOYER_PRIVATE_KEY] : [],
+      accounts: process.env.DEPLOYER_PRIVATE_KEY
+        ? [
+            process.env.DEPLOYER_PRIVATE_KEY.startsWith("0x")
+              ? process.env.DEPLOYER_PRIVATE_KEY
+              : `0x${process.env.DEPLOYER_PRIVATE_KEY}`,
+          ]
+        : [],
     },
   },
   etherscan: {
