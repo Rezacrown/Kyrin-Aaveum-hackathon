@@ -1,309 +1,291 @@
-# Aevum Starter Kit
+<div align="center">
+  <img src="web/public/brand/kyrin-mascot.png" alt="Kyrin goose mascot holding a virtual card" width="160" />
 
-Everything you need to build and demo a stablecoin app on **QDay Aevum testnet** (chain `44005`):
+  <h1>Kyrin</h1>
 
-- **Contracts (Foundry):** `Checkout.sol`, a minimal pay-per-order contract with two payment modes, plus tests that run against the real tUSD8 on a local fork.
-- **Web app (Next.js):** a setup checker, a checkout with standard and gasless payments, on-chain receipts and an activity feed. Connect with MetaMask, Rabby, any browser wallet, or WalletConnect.
-- **TypeScript examples:** sign and relay a gasless payment, read events past the 1,000-block log limit, and check a wallet's setup.
-- **`@aevum-kit/aevum`:** chain config, ABIs and helpers shared by all of the above. Import it in your own code.
+  <p>
+    <strong>Virtual cards for people and AI agents on QDay Aevum.</strong><br />
+    Pool digital dollars once in a non-custodial Treasury, set hard spending limits, pay verified merchant handles, and skip gas tokens.
+  </p>
 
-Fork it, rename `Checkout` into whatever you're building (an invoice, a ticket, payroll, a pledge), and keep the plumbing.
-
-> **Judging counts activity on Aevum.** Contracts, payments and transfers must happen on Aevum testnet. Settling only on another chain (for example x402 on Base) doesn't count.
-
----
-
-## Contents
-
-- [Quickstart (5 minutes, no funds needed)](#quickstart-5-minutes-no-funds-needed)
-- [Network details](#network-details)
-- [Get test tokens](#get-test-tokens)
-- [Deploy to Aevum testnet](#deploy-to-aevum-testnet)
-- [Deploy the web app to Vercel](#deploy-the-web-app-to-vercel)
-- [How the checkout works](#how-the-checkout-works)
-- [Things that differ from Ethereum](#things-that-differ-from-ethereum)
-- [Project layout](#project-layout)
-- [Commands](#commands)
-- [Submitting your project](#submitting-your-project)
-- [FAQ](#faq)
+  <p>
+    <a href="https://kyrin.rezacrown.fun">Live App</a> ·
+    <a href="https://explorer-test.qday.info/address/0x4ee7A7f447cB429C3E183A642Db35B04538a5f62#code">CardVault Contract</a> ·
+    <a href="https://explorer-test.qday.info/address/0xbE7dBebbF265F79eBFaEFDA4892b50CacF4e7B19#code">MerchantRegistry Contract</a> ·
+    <a href="docs/diagrams/README.md">Architecture Diagrams</a>
+  </p>
+</div>
 
 ---
 
-## Quickstart (5 minutes, no funds needed)
+## What Kyrin Solves
 
-You need [Node 22+](https://nodejs.org), [pnpm](https://pnpm.io/installation) and [Foundry](https://book.getfoundry.sh/getting-started/installation) (`foundryup`).
+Managing stablecoin payments today creates three practical problems for teams, businesses, and AI agent operators:
+
+1. **Giving a wallet key to a teammate or AI agent puts the entire balance at risk.** Normal wallets are all-or-nothing. One bug, prompt injection, or compromised script can drain every token inside.
+2. **Gas tokens break normal onboarding.** Standard blockchain payments force users to acquire `tQDAY` before spending `tUSD8`, and force them through separate `approve` and `transfer` prompts.
+3. **Paying raw `0x...` addresses invites costly mistakes.** Copy-pasting hex addresses has no built-in payee check, and standard block explorers bury why a payment succeeded or failed under raw transaction hashes.
+
+**Kyrin fixes all three on QDay Aevum Testnet (Chain `44005`):**
+
+- **One Shared Treasury, Scoped Virtual Cards:** You deposit `tUSD8` once into `CardVault` under your own wallet address. You then issue `Human Cards` (for founders or teammates) and `Agent Cards` (for AI workflows) that draw from that shared pool only when every on-chain rule passes (`max per payment`, `daily cap`, `lifetime cap`, `expiry`, and `approved merchant handles`).
+- **One Merchant Payment Request for Humans and AI:** A business registers a readable name such as `@rezacrown` in `MerchantRegistry` (Confirmation of Payee) and creates one `Charge`. Humans pay it via Hosted Checkout (`/pay/[chargeId]`), and AI agents pay the same rail over `HTTP 402` (`x402`).
+- **Zero Gas Tokens for Payers and Merchants:** Users sign in with Privy and approve actions via gasless EIP-3009 and EIP-712 signatures (`0 tQDAY`). A transparent `0.50%` (`50 bps`) `Platform Fee` is added at settlement to cover relayer gas while delivering 100% of the merchant's listed price.
+
+---
+
+## How Kyrin Works
+
+| Step | What Happens | Mascot View |
+| :--- | :--- | :---: |
+| **1. Pool Funds Once** | Sign in with Privy (email or wallet) and deposit `tUSD8` into your non-custodial `Treasury` inside `CardVault` using a gasless EIP-3009 authorization. Funds stay mapped strictly to your address, and you can call `withdrawTreasury` directly on-chain any time. | <img src="web/public/brand/illustrations/treasury.png" alt="Kyrin mascot next to shared Treasury vault" width="135" /> |
+| **2. Issue Cards With Guardrails** | Create `Human Cards` or `Agent Cards` with per-transaction, daily, and total caps plus optional verified merchant allowlists. For `Agent Cards`, a dedicated `KYRIN_AGENT_KEY` is generated in your browser and shown once. It holds `0 tUSD8` and `0 tQDAY`, and you can freeze or permanently revoke any card in one click. | <img src="web/public/brand/illustrations/guardrails.png" alt="Kyrin mascot with on-chain card guardrails and lock" width="135" /> |
+| **3. Pay via Hosted Checkout** | Merchants claim a verified `@handle` and issue a `Charge` via dashboard or `POST /api/v1/charges`. Human buyers check the verified payee name and transparent fee breakdown at `/pay/[chargeId]` and settle in one gasless signature. | <img src="web/public/brand/illustrations/checkout.png" alt="Kyrin mascot beside merchant checkout terminal" width="135" /> |
+| **4. Pay via AI Agent (HTTP 402)** | Autonomous AI agents or browser sessions settle the same merchant `Charge` rail over `HTTP 402` (`x402`) using either an Agent Card's `KYRIN_AGENT_KEY` (RAM-only / CLI) or your bound Privy wallet. `CardVault` enforces the card's spending rules on-chain and triggers an HMAC-signed webhook to the merchant. | <img src="web/public/brand/illustrations/agent.png" alt="Kyrin mascot inserting virtual card into AI node" width="135" /> |
+| **5. Track Every Flow** | Every deposit (`IN`), settlement (`OUT`), and blocked guardrail attempt (`BLOCKED`) appears in the `Money Flow Tracker` with human-readable reasons. When a payment breaks a rule, pre-flight simulation blocks it before spending gas and logs the exact cause. | <img src="web/public/brand/illustrations/ledger.png" alt="Kyrin mascot inspecting Money Flow ledger" width="135" /> |
+
+---
+
+## For Hackathon Judges (Aevum Builder Challenge #1)
+
+Kyrin is live on **QDay Aevum Testnet (Chain ID `44005`)** with Blockscout-verified smart contracts, real `tUSD8` settlement, and a self-hosted PostgreSQL 16 gateway running at [https://kyrin.rezacrown.fun](https://kyrin.rezacrown.fun).
+
+### Hackathon Track Alignment
+
+- **Confirmation of Payee (CoP):** `MerchantRegistry.sol` maps normalized lowercase `@handles` to `payoutAddress`, `quoteSigner`, and `preferredToken`. `CardVault.settleCharge` verifies payee identity on-chain before tokens transfer.
+- **Native AI Assistants (`HTTP 402` / `x402`):** `Agent Cards` pair a zero-balance `KYRIN_AGENT_KEY` with on-chain spend caps, merchant allowlists, instant kill-switches, and `settledCharges` replay protection across `PAYMENT-REQUIRED`, `PAYMENT-SIGNATURE`, and `PAYMENT-RESPONSE` headers.
+- **Invoice Payments & Decentralized Payments:** One `POST /api/v1/charges` call creates a signed EIP-712 `ChargeQuote` with both a Hosted Checkout link (`/pay/[chargeId]`) and an `x402` machine quote, backed by HMAC-SHA256 merchant webhooks (`charge.settled`).
+
+### Live Verified Contracts on QDay Aevum (`44005`)
+
+Deployment manifest: [`contracts/deployments/aevum.json`](contracts/deployments/aevum.json) (Deploy Block: `5374079`, Fee: `50 bps` / `0.50%`, Max Fee Cap: `500 bps` / `5.00%`)
+
+| Contract | Address | Role | Blockscout |
+| :--- | :--- | :--- | :--- |
+| `CardVault` | `0x4ee7A7f447cB429C3E183A642Db35B04538a5f62` | Shared non-custodial `Treasury`, card guardrails, triple-mode deposits, and `settleCharge` | [Verified Source](https://explorer-test.qday.info/address/0x4ee7A7f447cB429C3E183A642Db35B04538a5f62#code) |
+| `MerchantRegistry` | `0xbE7dBebbF265F79eBFaEFDA4892b50CacF4e7B19` | Case-insensitive `@handle` Confirmation of Payee registry and gasless updates | [Verified Source](https://explorer-test.qday.info/address/0xbE7dBebbF265F79eBFaEFDA4892b50CacF4e7B19#code) |
+| `ECDSAVerifier` | `0xccE3f74cD7bF49EDAecb73265A634DefeBD5f612` | `ISignatureVerifier` implementation (swappable to QDay Phase 2 `ML-DSA-65` later) | [Verified Source](https://explorer-test.qday.info/address/0xccE3f74cD7bF49EDAecb73265A634DefeBD5f612#code) |
+| `tUSD8` (Official) | `0x456569838f1d43009A91ebA4263147Afd7233483` | 6-decimal Aevum test stablecoin (`EIP-3009` + `EIP-2612`, EIP-712 `tUSD8` v2) | [Explorer](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) |
+| `ISettlementRouter` | `0x0000000000000000000000000000000000000000` | Optional swap/bridge adapter seam (`0x0` in v1; same-token transfers run directly) | N/A |
+
+### Verified Live On-Chain Proof Transactions (`44005`)
+
+Every flow below executed live on QDay Aevum Testnet (`44005`) via the Kyrin relayer (`0x2d05c3f17c4436B7A0dc91FE318ce3Cb7b44A988`):
+
+| Flow | Contract Call | Block | Explorer Proof |
+| :--- | :--- | :--- | :--- |
+| Gasless Treasury Deposit (EIP-3009) | `depositWithAuthorization` | `5377907` | [`0x464518...0197`](https://explorer-test.qday.info/tx/0x464518df5548e08b44a58bc30be8cdc7a8796028b4c82735fe910545f0290197) |
+| Gasless Treasury Withdrawal | `withdrawTreasuryWithSig` | `5378210` | [`0xad6022...81bae`](https://explorer-test.qday.info/tx/0xad60222e7bd7cd944be268d36a3c241b0af3cad6e104c12b33ff475b95a81bae) |
+| Issue Virtual Card | `issueCardWithSig` | `5378804` | [`0x7271d5...dcaf`](https://explorer-test.qday.info/tx/0x7271d564528b89eaff48889717469ce7294909c65aa06ee4edb9284d4c92dcaf) |
+| Unfreeze Virtual Card | `setCardFrozenWithSig` (`frozen: false`) | `5379501` | [`0x932314...b15e`](https://explorer-test.qday.info/tx/0x932314ccb7aabc576f696f6243131e616bf1e93021e48927934985d30603b15e) |
+| Freeze Virtual Card | `setCardFrozenWithSig` (`frozen: true`) | `5380335` | [`0x85b169...7b73`](https://explorer-test.qday.info/tx/0x85b169b464f11fb55a7f6521683df37412f3e78c38a73c6a0b77ae4172557b73) |
+| Permanent Card Revoke | `revokeCardWithSig` | `5379542` | [`0xd36f2e...0c4a`](https://explorer-test.qday.info/tx/0xd36f2eed6eea5e51919acffd6331eb7d8fa852949d144f2db3aa6802c70e0c4a) |
+| Register Merchant (`@rezacrown`) | `registerMerchantWithSig` | `5380356` | [`0x16355c...db0e`](https://explorer-test.qday.info/tx/0x16355cd0c37cef8df2d1b0edb0322411b91ab305aa27149dc52bd6a0509ddb0e) |
+| Hosted Checkout Settlement | `settleCharge` | `5380636` | [`0x00c5d7...c3cff`](https://explorer-test.qday.info/tx/0x00c5d777ee9a94aa4e32ee63b9a6af0fd3bce692586be379a97406bf179c3cff) |
+
+---
+
+## Architecture & Visual Diagrams
+
+Interactive full-page HTML/SVG originals live under [`docs/diagrams/`](docs/diagrams/README.md). Each diagram below pairs the plain-English intuition for judges with how the production stack enforces it on QDay Aevum.
+
+### 1. System Topology (Three Trust Boundaries)
+
+<p align="center">
+  <img src="docs/diagrams/images/system-architecture.png" alt="Kyrin End-to-End System Topology across Clients, Self-Hosted Docker Gateway, and QDay Aevum EVM Chain" width="100%" />
+</p>
+
+**What this shows in plain terms:** Everything stays cleanly split into three zones so no single bug or compromised session can drain your money:
+
+1. **Clients & Signers (Left):** People log into the web app with Privy, AI agents sign payment intents with a scoped `KYRIN_AGENT_KEY` (holding `0` tokens), and merchants create invoices with an API key. Users never hold `tQDAY` gas tokens.
+2. **Self-Hosted Gateway & Relayer (Center):** Your Next.js API verifies Privy logins, validates inputs, runs a free dry-run check (`eth_call`), and forwards valid transactions through the Gasless Relayer using non-blocking PostgreSQL `relay_txs` tracking while the Chain Indexer keeps PostgreSQL 16 synced with QDay Aevum.
+3. **QDay Aevum Blockchain (Right):** `CardVault.sol` holds every user's pooled `tUSD8` Treasury and checks card rules on-chain, `MerchantRegistry.sol` verifies `@handle` identities (Confirmation of Payee), and pluggable adapters (`ISignatureVerifier`, `ISettlementRouter`) leave a clean upgrade path to QDay's post-quantum `ML-DSA-65` and multi-token settlement.
+
+---
+
+### 2. Gasless Setup & Unified Settlement Flow
+
+<p align="center">
+  <img src="docs/diagrams/images/end-to-end-flows.png" alt="Gasless Deposit, Card Setup, and Unified Checkout plus HTTP 402 Settlement Sequence" width="100%" />
+</p>
+
+**What this shows step-by-step:**
+
+- **Steps 1–2 (Setup once, 0 gas):** You sign an off-chain EIP-3009 authorization to deposit `tUSD8` into your `CardVault` Treasury, then sign `IssueCardMeta` to create Human or Agent cards with spending limits. On Aevum `44005`, every relayer endpoint broadcasts immediately, tracks `txHash` in PostgreSQL (`relay_txs`), and polls `/api/relay/status` with live Blockscout links instead of timing out waiting for slow blocks.
+- **Steps 3–4 (One invoice rail):** When a buyer opens `/pay/[chargeId]` or an AI agent requests an `HTTP 402` endpoint, the merchant's signed `ChargeQuote` locks in the verified recipient and additive `0.50%` platform fee. The card signer signs a matching `CardSpendIntent` bound by `maxFee`.
+- **Steps 5–6a vs. 6b (Dry-run protection):** Before touching chain gas, the Gateway simulates `settleCharge()` via `eth_call`. If all caps and merchant allowlist rules pass, it broadcasts the settlement transaction, delivers `100%` of the invoice subtotal to the merchant, and fires an HMAC-SHA256 webhook. If the call violates any guardrail (for example over `maxPerTx`, card frozen, or unverified merchant), `eth_call` blocks it immediately at `0` gas and logs the exact `BLOCKED` reason to `Money Flow Tracker` while leaving the invoice `OPEN`.
+
+---
+
+### 3. VirtualCard & Charge Lifecycles
+
+<p align="center">
+  <img src="docs/diagrams/images/lifecycle-states.png" alt="VirtualCard and Charge Lifecycle State Machines" width="100%" />
+</p>
+
+**Why this matters for safety:**
+
+- **Card Kill-Switch Precedence (`REVOKED > FROZEN > EXPIRED > ACTIVE`):** A frozen card rejects payments cleanly with `CardFrozen` and can be unfrozen any time, while revoking permanently disables the card signer on-chain. Most importantly, **freezing or revoking a card never locks your funds**—the shared `Treasury` inside `CardVault` remains 100% withdrawable by the owner wallet at all times.
+- **Charge Replay & Retry Safety:** A merchant `Charge` starts `OPEN` (off-chain quote costing `0` gas). Blocked payment attempts record diagnostics without spoiling the invoice so the customer can switch to a valid card. Once `CardVault.settleCharge` mines, `settledCharges[chargeId]` prevents duplicate payments on retries.
+
+---
+
+### 4. Off-Chain PostgreSQL Read-Model vs. On-Chain Source of Truth
+
+<p align="center">
+  <img src="docs/diagrams/images/state-schema.png" alt="PostgreSQL 16 Read-Model Schema vs. CardVault and MerchantRegistry On-Chain Storage" width="100%" />
+</p>
+
+**What lives where:**
+
+- **On-Chain Source of Truth (Right):** Pooled `treasuryBalance[owner][token]`, `VirtualCard` limits, `spentToday` / `totalSpent` counters, `spendNonce`, merchant `@handleHash` records, and `settledCharges[chargeId]` live inside `CardVault.sol` and `MerchantRegistry.sol`. Even if the database is reset, balances and card enforcement rules remain intact on QDay Aevum.
+- **PostgreSQL 16 Mirror & Ops Data (Left):** Indexed by `chain_id` and `token_address`, Postgres stores merchant profiles, SHA-256 `api_keys`, pending/confirmed `charges`, HMAC `webhook_deliveries`, `ledger_events` (including `0`-gas blocked attempts), `relay_txs` confirmation state, and `indexer_cursors` so reads reconcile directly against chain head and pending receipts without stale caches.
+
+---
+
+## Technical Architecture
+
+### 1. Smart Contracts (`contracts/src/`)
+
+Built with **Hardhat 2 + `viem`** targeting **Shanghai EVM** (`solc 0.8.24`, OpenZeppelin `5.3.0`, avoiding Cancun-only opcodes such as `MCOPY`, `TSTORE`, and `TLOAD`):
+
+- **`CardVault.sol`:** Holds per-owner, token-keyed balances (`treasuryBalance[owner][token]`). Exposes three deposit modes (`deposit`, EIP-3009 `depositWithAuthorization`, EIP-2612 `depositWithPermit`), direct and gasless `*WithSig` card/treasury controls, `settleCharge`, and `settledCharges[chargeId]` replay protection. Enforces additive ceiling fee math (`quoteFee`), bounded by payer-signed `intent.maxFee` and immutable `MAX_FEE_BPS = 500`. Preserves the conservation invariant: `IERC20(token).balanceOf(address(cardVault)) >= sum(treasuryBalance[owner][token])`.
+- **`MerchantRegistry.sol`:** Normalizes merchant handles (`^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$`), binds `handleHash` to `owner`, `payoutAddress`, `quoteSigner`, and `preferredToken`, and provides `verifyMerchant(...)` for Confirmation of Payee checks.
+- **Mainnet & Post-Quantum Seams:** Signature verification delegates to `ISignatureVerifier` (`ECDSAVerifier.sol` today, swappable to QDay Phase 2 `ML-DSA-65` precompiles or ERC-1271 wallets). Cross-token routing delegates to `ISettlementRouter` (`address(0)` in v1 so same-token `tUSD8` transfers execute native `SafeERC20.safeTransfer`).
+
+### 2. Gateway, Relayer & PostgreSQL 16 (`web/src/server/`, `packages/kyrin-core/`)
+
+- **Auth Boundaries:** User endpoints verify Privy JWTs via `@privy-io/node` against linked Ethereum wallets (`web/src/server/auth.ts`). Merchant charge creation (`POST /api/v1/charges`) authenticates via SHA-256 hashed API keys (`kyrin_sk_...`) or an active Privy merchant session.
+- **Managed Quote Sealing:** Each merchant's quote-signing key is encrypted at rest with AES-256-GCM using `KYRIN_MASTER_KEY` and bound via AAD (`chainId:ownerAddress:handleHash`).
+- **Hardened Non-Blocking Aevum Relayer (`web/src/server/relayer.ts`, `relayReconciler.ts`):** Simulates every contract call via `eth_call` before broadcasting legacy type-0 transactions (`1.25x` gas buffer, `1.3x` minimum `1.3 gwei` gas price floor) through a serialized per-relayer queue using `pending` nonces. On QDay Aevum (`44005`), all `POST /api/relay/*` routes return `PENDING` immediately with a `txHash`, store pending metadata in PostgreSQL `relay_txs`, and reconcile atomically via `/api/relay/status` and `syncChainEvents` without HTTP timeout losses.
+- **9-Table Multi-Chain Schema & Hybrid Indexer:** All tables (`supported_assets`, `merchants`, `api_keys`, `virtual_cards`, `charges`, `ledger_events`, `webhook_deliveries`, `indexer_cursors`, `relay_txs`) are keyed by `chain_id`. The Hybrid Indexer backfills large gaps via Blockscout Explorer API and tails recent blocks with `getLogsChunked` (`<= 1,000` blocks/call), ignoring zero-value ERC-20 transfer logs.
+
+### 3. Application Routes & Gateway Endpoints
+
+| Web Route | Function |
+| :--- | :--- |
+| `/` | Product landing page and live protocol overview |
+| `/overview` | Treasury balance summary, active card counts, and Chart.js cashflow analytics (`7D`/`14D`/`30D`) |
+| `/balance` | Gasless EIP-3009 `tUSD8` deposits and Treasury withdrawals |
+| `/cards`, `/cards/[cardId]` | Virtual card gallery, 3-step `IssueCardModal`, utilization meters, Freeze/Revoke controls, allowlist |
+| `/transactions` | Direction-tagged `Money Flow Tracker` (`IN`, `OUT`, `BLOCKED`) with decoded guardrail reasons |
+| `/agents` | `Agent Card` fleet, live `HTTP 402` runner against registered merchants, guardrail checks, and session `KYRIN_AGENT_KEY` input |
+| `/merchant`, `/merchant/*` | Verified `@handle` registration, revenue analytics, `Payment Links` (`/pay/[chargeId]`), API keys, webhooks |
+| `/pay/[chargeId]` | Public Hosted Checkout with Confirmation of Payee, fee breakdown, and 1-click gasless settlement |
+
+Core API routes under `web/src/app/api/`:
+- `GET /api/config`, `GET /api/snapshot`, `GET /api/balance`, `GET /api/cards`, `GET /api/transactions`, `GET /api/overview/analytics`
+- `POST /api/v1/charges`, `GET /api/v1/charges/:chargeId`
+- `POST /api/relay/deposit`, `/api/relay/card`, `/api/relay/merchant`, `/api/relay/settle`, `GET /api/relay/status`
+- `GET /api/demo-merchant/insight` (sample `x402` HTTP `402` endpoint; auto-bootstraps `@datafeed` on local chain `31337`)
+
+---
+
+## Repository Layout
+
+```text
+contracts/                 Hardhat 2 + viem Solidity contracts (solc 0.8.24, Shanghai EVM)
+  src/CardVault.sol          Shared Treasury, VirtualCard policy engine, and settleCharge
+  src/MerchantRegistry.sol   Confirmation of Payee @handle registry
+  src/ECDSAVerifier.sol      ISignatureVerifier ECDSA adapter
+  src/interfaces/            IEIP3009, IMerchantRegistry, ISettlementRouter, ISignatureVerifier
+  deployments/aevum.json     Verified QDay Aevum (44005) deployment manifest
+  test/                      Unit and stateful conservation invariant tests
+packages/kyrin-core/       Shared @kyrin/core package
+  src/db/                    Drizzle PostgreSQL 16 schema (9 tables) and AES-256-GCM key sealing
+  src/signing.ts             EIP-712, EIP-3009, and EIP-2612 typed-data builders
+  src/x402.ts                HTTP 402 header encode/decode and Zod schemas
+  src/indexer.ts             Hybrid Blockscout + chunked RPC log indexer
+packages/aevum/            Base chain config and chunked log helpers (@aevum-kit/aevum)
+web/                       Next.js 16 App Router UI and Gateway API routes
+examples/                  Runnable TypeScript scripts including agent-x402.ts
+scripts/                   End-to-end verification scripts (e2e-local.ts, e2e-live-aevum.ts)
+tools/check-shanghai.mjs   Bytecode gate blocking Cancun-only opcodes
+docs/                      Feature specs, glossary, ADRs, research, and HTML SVG diagrams
+docker-compose.yml         PostgreSQL 16 + standalone Next.js production stack
+Dockerfile                 Multi-stage standalone production build
+```
+
+---
+
+## Local Setup, Docker & Environment Variables
+
+### Prerequisites
+
+- Node.js `22+`
+- `pnpm` `10.8.1+`
+- Docker (for PostgreSQL 16 or full Compose stack)
+
+### Build & Verify Locally
 
 ```bash
-git clone --recursive https://github.com/qday-io/aevum-starter-kit.git
-cd aevum-starter-kit
-make install          # Solidity libs + JS packages
-make check            # build, Shanghai opcode check, unit tests, fork tests
+pnpm install
+make build                  # Compiles Hardhat contracts + runs tools/check-shanghai.mjs
+make test                   # Runs Hardhat unit and invariant tests
+pnpm --filter web typecheck # Typechecks the Next.js app & Gateway
 ```
 
-Run the whole app against a **local copy of Aevum**, with the real tUSD8 and free test balances:
+### Run With Docker Compose (Coolify Production Topology)
+
+1. Copy `.env.example` to `.env` and set `NEXT_PUBLIC_PRIVY_APP_ID`, `PRIVY_APP_SECRET`, `RELAYER_PRIVATE_KEY`, `KYRIN_MASTER_KEY`, and `NEXT_PUBLIC_APP_URL`.
+2. Start PostgreSQL 16 and the Next.js Gateway:
 
 ```bash
-# terminal 1: local copy of Aevum testnet on 127.0.0.1:8555 (chain 440050)
-make fork
-
-# terminal 2: deploy Checkout and give yourself test money
-make deploy-fork                      # prints the Checkout address
-make deal TO=<your wallet address>    # 100 tUSD8 + 10 tQDAY, on the fork only
-
-cp web/.env.example web/.env.local
-#   NEXT_PUBLIC_NETWORKS=fork,aevum
-#   NEXT_PUBLIC_CHECKOUT_FORK=<address from deploy-fork>
-#   RELAYER_PRIVATE_KEY=<a test key, see below>   (optional: enables gasless mode)
-make dev                              # http://localhost:3000
+docker compose up --build
 ```
 
-Use the **Local fork / Aevum testnet** switcher in the app's header. The first time you pick the fork, your wallet offers to add "Aevum fork (local)" as a new network; after that, switching is one click and your real testnet network stays untouched.
+Note on Docker / Coolify builds: `Dockerfile` passes `NEXT_PUBLIC_*` variables (`NEXT_PUBLIC_KYRIN_MODE`, `NEXT_PUBLIC_CHAIN_ID`, `NEXT_PUBLIC_PRIVY_APP_ID`, `NEXT_PUBLIC_CARD_VAULT_ADDRESS`, `NEXT_PUBLIC_MERCHANT_REGISTRY_ADDRESS`, `NEXT_PUBLIC_APP_URL`) as build `ARG`s into the Next.js client bundle, alongside runtime environment variables in `docker-compose.yml`.
 
-**Why the fork has its own chain ID (440050):** it copies Aevum's state (accounts, balances, tUSD8) but anything you sign there, such as an EIP-3009 authorization or a permit, can't be replayed on the real testnet, and wallets never mix the two up. `make deploy-fork` also deploys from a random address nobody has the key to, so its contract addresses can't be claimed on the real testnet.
+### Environment Variables
 
-For a local relayer, any of anvil's [default test accounts](https://book.getfoundry.sh/anvil/#getting-started) works. Those keys are public, so the relayer refuses them on any chain but `make fork` and `make anvil`. When you add `aevum`, put a fresh test wallet's key in `RELAYER_PRIVATE_KEY` instead.
+| Variable | Scope | Value / Purpose |
+| :--- | :--- | :--- |
+| `NEXT_PUBLIC_KYRIN_MODE` | Build + Client | `"live"` for Gateway + Aevum `44005`, `"demo"` for in-browser mock mode |
+| `CHAIN_ID` / `NEXT_PUBLIC_CHAIN_ID` | Server + Build | `44005` (`31337` for local Hardhat) |
+| `RPC_URL` / `NEXT_PUBLIC_RPC_URL` | Server + Build | `https://rpc-test.qday.info` |
+| `EXPLORER_URL` / `EXPLORER_API_URL` | Server | `https://explorer-test.qday.info` and `https://explorer-test.qday.info/api` |
+| `DEPLOY_BLOCK` | Server | `5374079` |
+| `TUSD8_ADDRESS` / `NEXT_PUBLIC_TUSD8_ADDRESS` | Server + Build | `0x456569838f1d43009A91ebA4263147Afd7233483` |
+| `CARD_VAULT_ADDRESS` / `NEXT_PUBLIC_CARD_VAULT_ADDRESS` | Server + Build | `0x4ee7A7f447cB429C3E183A642Db35B04538a5f62` |
+| `MERCHANT_REGISTRY_ADDRESS` / `NEXT_PUBLIC_MERCHANT_REGISTRY_ADDRESS` | Server + Build | `0xbE7dBebbF265F79eBFaEFDA4892b50CacF4e7B19` |
+| `ECDSA_VERIFIER_ADDRESS` | Server | `0xccE3f74cD7bF49EDAecb73265A634DefeBD5f612` |
+| `NEXT_PUBLIC_PRIVY_APP_ID` | Build + Server | Privy App ID |
+| `PRIVY_APP_SECRET` | Server only | Privy App Secret for `@privy-io/node` JWT verification |
+| `RELAYER_PRIVATE_KEY` | Server only | Dedicated relayer key holding small `tQDAY` balance (public Anvil keys blocked on `44005`) |
+| `KYRIN_MASTER_KEY` | Server only | Secret passphrase or 32-byte key for AES-256-GCM sealing of managed quote keys |
+| `DATABASE_URL` | Server only | PostgreSQL 16 connection string |
+| `NEXT_PUBLIC_APP_URL` | Build + Server | Public base URL (`https://kyrin.rezacrown.fun`) |
 
-Want an empty chain instead of a fork? `make anvil` + `make deploy-local` deploys a `MockUSD8` (same decimals, EIP-712 domain and EIP-3009 functions as tUSD8) that anyone can mint with `make mint`.
-
----
-
-## Network details
-
-| | |
-|---|---|
-| Network | QDay Aevum Testnet |
-| Chain ID | `44005` |
-| RPC | `https://rpc-test.qday.info` (HTTPS only, no WebSocket) |
-| Explorer | https://explorer-test.qday.info |
-| Gas token | tQDAY (18 decimals) |
-| Gas price | about 1 gwei. 1 tQDAY covers hundreds of contract calls. |
-| EVM version | **Shanghai** |
-| tUSD8 | [`0x456569838f1d43009A91ebA4263147Afd7233483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483), 6 decimals, USDC-style (EIP-2612 `permit`, EIP-3009 signed transfers), EIP-712 domain `name: "tUSD8"`, `version: "2"` |
-| Multicall3 | `0xcA11bde05977b3631167028862bE2a173976CA11` |
-
-All of this is in [`packages/aevum/src/chain.ts`](packages/aevum/src/chain.ts) and [`contracts.ts`](packages/aevum/src/contracts.ts).
-
----
-
-## Get test tokens
-
-- **Discord faucet (for Builder Challenge participants):** join the [QDay Discord](https://discord.gg/bYPhjmrSfK), react ✅ in `#verify`, then run `/faucet <your address>`. You get **1 tQDAY + 5 tUSD8**, once per Discord account and once per address. No Ethereum mainnet balance needed.
-- **Web faucet:** https://faucet.qday.info. Check the page for its rules.
-- **Local fork:** `make deal TO=<address>` for unlimited test balances. Nothing leaves your machine.
-
-1 tQDAY is plenty for development: deploying `Checkout` costs well under 0.01 tQDAY.
-
----
-
-## Deploy to Aevum testnet
-
-Keep your deployer key out of files and shell history. Foundry's encrypted keystore asks for the key once and a password each time:
+### E2E & Agent `x402` CLI Commands
 
 ```bash
-cast wallet import aevum-deployer --interactive   # paste the key of a TEST wallet
-cast wallet address --account aevum-deployer      # fund this address from the faucet
+# Tier 1: Local Hardhat (31337) + PostgreSQL 16 + Next.js E2E
+pnpm e2e:local
 
-make deploy-aevum ACCOUNT=aevum-deployer          # uses real tUSD8; MERCHANT defaults to the deployer
-# MERCHANT=0x... make deploy-aevum ACCOUNT=aevum-deployer   to send payments elsewhere
-```
+# Tier 2: Live Aevum (44005) read/indexer check (pass E2E_USER_PRIVATE_KEY for live txs)
+pnpm e2e:aevum
 
-Then set `NEXT_PUBLIC_CHECKOUT_AEVUM` in `web/.env.local` and add `aevum` to `NEXT_PUBLIC_NETWORKS`.
-
-**Putting the web app online:** see [Deploy the web app to Vercel](#deploy-the-web-app-to-vercel). The same settings apply to any other host.
-
-> Use a wallet made only for testing. Never paste a private key into chat, an issue, or a committed file.
-
-**Contract verification:** the explorer's verifier isn't working yet, so `forge verify-contract` will fail for now. Put your contract addresses and a link to the source (the exact commit) in your README and submission instead. The command, for when it's back:
-
-```bash
-forge verify-contract <address> src/Checkout.sol:Checkout --chain-id 44005 \
-  --verifier blockscout --verifier-url https://explorer-test.qday.info/api/
+# Autonomous Agent HTTP 402 client
+KYRIN_AGENT_KEY=0x... \
+KYRIN_CARD_ID=0x... \
+KYRIN_TARGET_URL=https://kyrin.rezacrown.fun/api/demo-merchant/insight \
+pnpm --filter examples run agent-x402
 ```
 
 ---
 
-## Deploy the web app to Vercel
+## QDay Aevum Constraints, Known Limits & Mainnet Roadmap
 
-Deploy your contract first ([above](#deploy-to-aevum-testnet)), then:
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fqday-io%2Faevum-starter-kit&root-directory=web&project-name=aevum-starter-kit&repository-name=aevum-starter-kit&env=NEXT_PUBLIC_NETWORKS%2CNEXT_PUBLIC_CHECKOUT_AEVUM%2CTRUSTED_IP_HEADER&envDefaults=%7B%22NEXT_PUBLIC_NETWORKS%22%3A%22aevum%22%2C%22TRUSTED_IP_HEADER%22%3A%22x-vercel-forwarded-for%22%7D&envDescription=Your%20Checkout%20address%20from%20%60make%20deploy-aevum%60.%20Add%20RELAYER_PRIVATE_KEY%20later%20in%20Project%20Settings%20to%20turn%20on%20gasless%20checkout.&envLink=https%3A%2F%2Fgithub.com%2Fqday-io%2Faevum-starter-kit%23deploy-the-web-app-to-vercel)
-
-The button copies this repo into your GitHub account and creates a Vercel project with **Root Directory** `web`. It asks for:
-
-| Variable | Value |
-|---|---|
-| `NEXT_PUBLIC_NETWORKS` | `aevum` (prefilled). Keep it to `aevum` online: with `fork` or `local`, visitors get a "Local fork" option that points at *their own* 127.0.0.1. |
-| `NEXT_PUBLIC_CHECKOUT_AEVUM` | Your Checkout address from `make deploy-aevum`. |
-| `TRUSTED_IP_HEADER` | `x-vercel-forwarded-for` (prefilled). The relayer rate-limits on this header, which Vercel sets and visitors can't fake. |
-
-Optional, in **Project Settings → Environment Variables** (then redeploy):
-
-| Variable | Value |
-|---|---|
-| `RELAYER_PRIVATE_KEY` | Turns on gasless checkout. A **fresh** wallet with a little tQDAY, never one that holds anything else, and never an anvil key (the relayer refuses those on Aevum). Mark it Sensitive. |
-| `NEXT_PUBLIC_DEPLOY_BLOCK_AEVUM` | Your deploy block. The Activity page starts scanning there. |
-| `NEXT_PUBLIC_WC_PROJECT_ID` | Enables WalletConnect (mobile wallets). Free at [cloud.reown.com](https://cloud.reown.com). |
-| `NEXT_PUBLIC_REPO_URL` | Your repo, for the Docs page's Source link. |
-
-Doing it by hand instead: **Add New → Project**, import your repo, set **Root Directory** to `web`, add the variables above, and deploy. Keep the whole repo connected (not just `web/`): the app imports `packages/aevum` through the pnpm workspace, and Vercel reads `pnpm-lock.yaml` at the repo root.
-
-> **The relayer's limits live in memory.** On Vercel each function instance has its own copy, so they slow down an attacker but don't stop one. Keep only a little tQDAY in the relayer, and move the limits to a shared store (for example Upstash Redis) if your app gets real traffic.
+- **Aevum Network Constraints:** QDay Aevum (`44005`) requires **Shanghai EVM** (`tools/check-shanghai.mjs` validates zero Cancun opcodes), enforces a `1,000`-block `eth_getLogs` ceiling (handled by Blockscout backfill + `getLogsChunked`), exposes HTTPS-only RPC without WebSockets, and expects legacy type-0 transactions.
+- **Off-Chain vs On-Chain Boundary:** All `SETTLED` transfers, card limits, fee caps, and freeze/revoke states execute and persist on-chain in `CardVault`. `DECLINED` (`BLOCKED`) entries are off-chain Gateway records produced when `eth_call` pre-flight simulation reverts (`0` gas spent).
+- **Single-Node Rate Limits:** Per-IP and per-wallet relayer rate limits live in process memory for single-instance Docker Compose; horizontal scaling requires backing them with Redis.
+- **Testnet Demo Merchant Note:** `/api/demo-merchant/insight` auto-bootstraps `@datafeed` only on local Hardhat (`31337`) and returns `503` on Chain `44005` unless `@datafeed` is registered with a managed quote key.
+- **QDay Mainnet (`44002`) & Phase 2 Path:** All database tables are `chain_id`-keyed, `ISignatureVerifier` isolates ECDSA for future `ML-DSA-65` post-quantum precompiles or ERC-1271 accounts, and `ISettlementRouter` allows plugging in DEX or cross-chain settlement adapters without redeploying `CardVault`.
 
 ---
 
-## How the checkout works
+## License & Attribution
 
-`Checkout` takes one token and one merchant address. Each `orderId` (any `bytes32`) can be paid once; the money goes straight to the merchant and the `Paid(orderId, payer, amount)` event is the receipt.
+MIT License. See [`LICENSE`](LICENSE) and [`NOTICE.md`](NOTICE.md).
 
-**Standard** (two transactions, buyer pays gas):
-
-```
-buyer ── approve(Checkout, amount) ──▶ tUSD8
-buyer ── pay(orderId, amount) ───────▶ Checkout ── transferFrom ──▶ merchant
-```
-
-**Gasless** (one signature, the buyer needs no tQDAY):
-
-```
-buyer  ── signs ReceiveWithAuthorization(from, to=Checkout, value, validAfter, validBefore, nonce) ── off-chain
-relayer ── payWithAuthorization(orderId, from, amount, …, v, r, s) ──▶ Checkout
-           Checkout ── receiveWithAuthorization ──▶ tUSD8 ──▶ Checkout ──▶ merchant
-```
-
-Design choices you can reuse:
-
-- The signed `nonce` must equal `Checkout.authorizationNonce(orderId)`. That binds the signature to one order, so a relayer can't reuse it to mark a different order as paid.
-- `receiveWithAuthorization` (not `transferWithAuthorization`) means only the Checkout can pull the funds, so nobody can front-run the signature into a plain transfer.
-- The contract doesn't know prices. Your app decides what an order costs (`priceOf` in [`web/src/lib/order.ts`](web/src/lib/order.ts)) and checks `paymentOf(orderId)` **and its amount** before delivering.
-
-The web relayer ([`web/src/app/api/relay/route.ts`](web/src/app/api/relay/route.ts)) pays gas for anyone who calls it, so it has rails. Keep them if you build on it:
-
-- It only calls `payWithAuthorization` on your Checkout, never anything else.
-- It only relays the price your app set for that order. Otherwise anyone could burn your gas with 0.000001 tUSD8 payments.
-- It skips orders that are already paid or already being submitted, and simulates before sending.
-- It refuses anvil's public keys on a real network, caps the signature window at 1 hour, and rate-limits per IP and per payer with a daily cap.
-- **The limits live in memory.** That works for `next start` on one server. On serverless hosts each instance has its own copy, so move them to a shared store (Redis, your database) before going live. Set `TRUSTED_IP_HEADER` to your host's client-IP header (`x-vercel-forwarded-for` on Vercel, `cf-connecting-ip` behind Cloudflare).
-
-Known limits of this example contract, worth fixing in yours:
-
-- **Anyone can pay any order, with any amount.** `pay(orderId, 1)` marks an order as paid for 0.000001 tUSD8, and can front-run the real buyer (whose transaction then reverts with `AlreadyPaid`). Never ship on `isPaid` alone: compare the amount (and the payer, if it matters). For production, key payments by `keccak256(payer, orderId)` or have the merchant sign each quote.
-- Use unguessable order ids (the app uses random 32 bytes). Sequential invoice numbers can be claimed in advance.
-- The merchant is fixed at deploy time, and tokens sent straight to the contract are stuck.
-
-Code to read, in order:
-
-1. [`contracts/src/Checkout.sol`](contracts/src/Checkout.sol)
-2. [`contracts/test/Checkout.t.sol`](contracts/test/Checkout.t.sol): every rule above as a test
-3. [`contracts/test/fork/AevumFork.t.sol`](contracts/test/fork/AevumFork.t.sol): the same flows against the real tUSD8
-4. [`examples/src/pay-gasless.ts`](examples/src/pay-gasless.ts): sign + relay in about 40 lines
-5. [`web/src/app/checkout/page.tsx`](web/src/app/checkout/page.tsx): both modes in the UI
-
----
-
-## Things that differ from Ethereum
-
-| | What happens | What to do |
-|---|---|---|
-| **Shanghai EVM** | Cancun opcodes (`MCOPY`, `TSTORE`/`TLOAD`, blob ops) don't exist. Code compiled for Cancun deploys fine, then reverts with `invalid opcode`. | Keep `evm_version = "shanghai"` in `foundry.toml` (already set). `make build` runs [`tools/check-shanghai.mjs`](tools/check-shanghai.mjs) to catch it. Don't use OpenZeppelin's `*Transient` contracts. |
-| **anvil hides it** | A plain `anvil --fork-url` runs Cancun, so bad bytecode passes local tests. | Always add `--hardfork shanghai` (the Makefile does). |
-| **1,000-block log limit** | `eth_getLogs` over more than 1,000 blocks fails. | Use `getLogsChunked` from `@aevum-kit/aevum`. Store your deploy block and start from there. |
-| **No WebSocket RPC** | `watchContractEvent` over WS won't connect. | Poll over HTTPS (viem's default for `http()` transports). |
-| **Explorer verification** | Not working yet. | See [Deploy](#deploy-to-aevum-testnet). |
-| **Legacy transactions** | The kit's scripts and relayer send legacy (type 0) transactions, the same as QDay's own faucet. | `--legacy` in `forge script`, `type: "legacy"` in viem. |
-
----
-
-## Project layout
-
-```
-contracts/            Foundry project
-  src/Checkout.sol      the example contract
-  src/mocks/MockUSD8.sol  local tUSD8 stand-in (anyone can mint)
-  test/                 unit tests + test/fork (real tUSD8 on a fork)
-  script/Deploy.s.sol   deploys to anvil, a fork or Aevum
-packages/aevum/       chain config, ABIs, EIP-3009 typed data, getLogsChunked
-web/                  Next.js app (wagmi + RainbowKit)
-  src/app/page.tsx        Setup check
-  src/app/checkout/       standard + gasless checkout
-  src/app/receipts/       receipt read from the chain
-  src/app/activity/       Paid events, read in 1,000-block chunks
-  src/app/api/relay/      gasless relayer (server-side)
-  src/app/globals.css     every color and font; edit to rebrand
-examples/             runnable TypeScript scripts
-tools/check-shanghai.mjs  fails the build on Cancun-only opcodes
-LICENSE, NOTICE.md     MIT license and third-party licenses
-```
-
----
-
-## Commands
-
-```
-make install        Fetch Solidity libs and JS packages
-make build          Compile contracts and check they are Shanghai-safe
-make test           Unit tests (local, no network)
-make test-fork      Tests against the real tUSD8 on a local fork of Aevum
-make check          Build, tests and typecheck (CI also runs pnpm build)
-make anvil          Empty local chain (31337) with Aevum's EVM rules
-make fork           Local copy of Aevum testnet on 127.0.0.1:8555 (chain 440050)
-make deploy-local   Deploy MockUSD8 + Checkout to `make anvil`
-make deploy-fork    Deploy Checkout (real tUSD8) to `make fork`
-make deploy-aevum   Deploy Checkout to Aevum testnet (ACCOUNT=<keystore>)
-make mint           `make anvil` only: mint MockUSD8 (TO=, CHECKOUT=, AMOUNT=)
-make deal           `make fork` only: give TO tUSD8 and tQDAY
-make dev            Start the web app on http://localhost:3000
-```
-
-Examples (copy `examples/.env.example` to `examples/.env` first):
-
-```bash
-pnpm example check-setup      # chain, block, gas price and balances of ADDRESS
-pnpm example pay-gasless      # BUYER_KEY signs, RELAYER_KEY submits
-pnpm example read-payments    # every Paid event, 1,000 blocks at a time
-```
-
----
-
-## Submitting your project
-
-Make it easy for judges to check your on-chain activity:
-
-- Contract addresses on Aevum testnet (`44005`), with explorer links.
-- A link to the exact commit you deployed.
-- A few transaction hashes that show your app working (the receipt page and the activity page show them).
-- A short demo video or a live URL.
-
-Read the official rules on the DoraHacks challenge page. They win over anything here.
-
-### Licenses and credit
-
-The organizers confirmed that boilerplate, scaffolding and templates are allowed, as long as their license permits the use. This kit is MIT licensed, so you can build on it.
-
-- Put a permissive open-source license on your repo, usually MIT or Apache 2.0.
-- If you start from this kit, keep its `LICENSE` file (or its copyright notice) and say so in your README, for example: "Based on Aevum Starter Kit (MIT, PQA Labs)".
-- Keep the original copyright and license headers in any file you copy from another project.
-- Put a short comment above any code snippet you borrow, naming the source repo, author and license.
-- List your third-party dependencies and their licenses in your README or a `NOTICE` file. [NOTICE.md](NOTICE.md) shows one way to do it.
-- If you copy a whole directory or library, keep its original `LICENSE` file in that folder.
-
----
-
-## FAQ
-
-**Do I have to use `Checkout`?** No. It's an example. Keep the parts you need (`packages/aevum`, the chunked log reader, the setup checker) and replace the rest.
-
-**Can I use account abstraction?** It isn't required for this challenge, and there's no officially supported bundler or paymaster. A normal wallet plus tUSD8 payments is enough. To spare users gas, use the gasless checkout in this kit (EIP-3009 with a relayer). For budgets, limits, expiry and revoke, write them into your own contract. You can deploy your own ERC-4337 setup if you want to, but the team won't support or debug it.
-
-**Can I use Hardhat?** Yes. Set `evmVersion: "shanghai"` in the Solidity settings, and `hardfork: "shanghai"` for the Hardhat network.
-
-**My transaction fails with `invalid opcode`.** You compiled for Cancun. See [Things that differ from Ethereum](#things-that-differ-from-ethereum).
-
-**`eth_getLogs` errors on a big range.** Split it into 1,000-block chunks with `getLogsChunked`.
-
-**Where do I ask for help?** In the [QDay Discord](https://discord.gg/bYPhjmrSfK)'s Builder Challenge channels (verify first to see them), Monday to Friday, 10:00 to 18:00 HKT.
-
-**`pnpm audit` reports high advisories in `zod` and `decode-uri-component`.** Both come in through WalletConnect (`@reown/appkit-wallet` pins `zod` 3.22.4; `@walletconnect/utils` 2.21 uses `query-string`). They run only in the browser, are only reached when you set `NEXT_PUBLIC_WC_PROJECT_ID`, and at worst slow down the user's own tab. The relay route doesn't load them. The fix is upstream: RainbowKit moving to wagmi 3 brings WalletConnect 2.26, which drops `query-string`. Forcing newer versions with `pnpm.overrides` swaps in major versions WalletConnect wasn't tested with, so the kit doesn't.
-
----
-
-MIT licensed, © 2026 PQA Labs. See [LICENSE](LICENSE). Third-party licenses are listed in [NOTICE.md](NOTICE.md).
+Based on **Aevum Starter Kit** (MIT, PQA Labs).

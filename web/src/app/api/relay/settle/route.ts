@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { zeroAddress, type Hex } from "viem";
 import {
+  LOCAL_HARDHAT_CHAIN_ID,
   cardVaultAbi,
   getExplorerTxUrl,
   relaySettleSchema,
@@ -95,6 +96,7 @@ export async function POST(req: Request) {
       }
     }
 
+    const asyncMode = config.chainId !== LOCAL_HARDHAT_CHAIN_ID;
     const result = await executeChargeSettlement({
       db,
       config,
@@ -105,11 +107,25 @@ export async function POST(req: Request) {
       quote: parsed.quote,
       merchantSignature: parsed.merchantSignature as Hex | undefined,
       clientIp: extractClientIp(req),
+      asyncMode,
     });
+
+    if (result.ok && result.pending) {
+      return NextResponse.json({
+        ok: true,
+        status: "PENDING",
+        idempotent: result.idempotent,
+        txHash: result.txHash,
+        explorerUrl: getExplorerTxUrl(config.chainId, result.txHash),
+        chargeId: parsed.chargeId.toLowerCase(),
+        cardId: cardIdLower,
+      });
+    }
 
     if (result.ok) {
       return NextResponse.json({
         ok: true,
+        status: "CONFIRMED",
         idempotent: result.idempotent,
         txHash: result.txHash,
         explorerUrl: getExplorerTxUrl(config.chainId, result.txHash),

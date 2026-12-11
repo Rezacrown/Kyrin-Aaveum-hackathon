@@ -34,11 +34,9 @@ import type {
 } from "@/types/kyrin";
 import type { AuthenticatedPrivyOwner } from "./auth";
 import { GatewayHttpError, type KyrinServerConfig } from "./config";
-
-const SYNC_COOLDOWN_MS = 10_000;
+import { reconcilePendingRelayTxs } from "./relayReconciler";
 
 interface SyncState {
-  lastSyncAt: number;
   inFlight: Promise<void> | null;
 }
 
@@ -53,16 +51,16 @@ function getSyncState(key: string): SyncState {
   }
   let state = globalThis.__kyrinSyncStateMap.get(key);
   if (!state) {
-    state = { lastSyncAt: 0, inFlight: null };
+    state = { inFlight: null };
     globalThis.__kyrinSyncStateMap.set(key, state);
   }
   return state;
 }
 
 /**
- * Reconciles direct on-chain transactions into PostgreSQL.
- * - `forceSync = true` (via `?sync=1`): awaits synchronization before reading.
- * - `forceSync = false`: runs non-blocking background sync when 10s cooldown elapses.
+ * Reconciles direct on-chain transactions and pending relayer txs into PostgreSQL.
+ * Deduplicates concurrent sync bursts via in-flight promise sharing while always
+ * checking on-chain headBlock + pending relay_txs without stale time cooldowns.
  */
 export async function maybeSyncChainEvents(params: {
   db: KyrinDb;
@@ -70,12 +68,18 @@ export async function maybeSyncChainEvents(params: {
   publicClient: PublicClient;
   forceSync?: boolean;
 }): Promise<void> {
-  const { db, config, publicClient, forceSync = false } = params;
+  const { db, config, publicClient } = params;
   const key = `${config.chainId}:${config.cardVaultAddress.toLowerCase()}`;
   const state = getSyncState(key);
 
+  if (state.inFlight) {
+    await state.inFlight;
+    return;
+  }
+
   const runSync = async () => {
     try {
+      await reconcilePendingRelayTxs({ db, config, publicClient });
       await syncChainEvents({
         db,
         publicClient,
@@ -85,31 +89,16 @@ export async function maybeSyncChainEvents(params: {
         deployBlock: config.deployBlock,
         explorerApiUrl: config.explorerApiUrl,
       });
-      state.lastSyncAt = Date.now();
     } catch (err) {
-      console.warn("[kyrin-indexer] background sync warning:", err);
+      console.warn("[kyrin-indexer] sync warning:", err);
     } finally {
       state.inFlight = null;
     }
   };
 
-  if (forceSync) {
-    if (state.inFlight) {
-      await state.inFlight;
-    }
-    const p = runSync();
-    state.inFlight = p;
-    await p;
-    return;
-  }
-
-  const now = Date.now();
-  if (state.inFlight || now - state.lastSyncAt < SYNC_COOLDOWN_MS) {
-    return;
-  }
-
-  state.lastSyncAt = now;
-  state.inFlight = runSync();
+  const p = runSync();
+  state.inFlight = p;
+  await p;
 }
 
 export function deriveEffectiveCardStatus(

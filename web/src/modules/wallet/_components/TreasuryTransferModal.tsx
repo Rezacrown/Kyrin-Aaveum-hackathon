@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { CryptoAmountInput } from "@/components/ui/crypto-amount-input";
 import { Dialog } from "@/components/ui/dialog";
 import { FormField, Input } from "@/components/ui/input";
+import { TxProgressBanner } from "@/components/ui/tx-progress-banner";
 import type { TreasurySummary } from "@/types/kyrin";
 import {
   depositSchema,
@@ -137,6 +138,8 @@ export function TreasuryTransferModal({
           <span className="text-[#4F5666]">Relayer Gas Fee</span>
           <span className="font-medium text-[#15803D]">0 tQDAY (Sponsored)</span>
         </div>
+
+        <TxProgressBanner active={busy} actions={["deposit", "withdraw"]} />
 
         {submitError && (
           <p

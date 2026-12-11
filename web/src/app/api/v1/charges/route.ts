@@ -70,6 +70,7 @@ export async function POST(req: Request) {
           and(
             eq(merchants.chainId, config.chainId),
             eq(merchants.ownerAddress, getAddress(auth.primaryOwner)),
+            eq(merchants.active, true),
           ),
         )
         .orderBy(desc(merchants.createdAt))

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PhysicalVirtualCard } from "@/components/cards/PhysicalVirtualCard";
 import { KyrinPlusIcon } from "@/components/icons/KyrinUiIcons";
@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/select";
 import { SkeletonBlock } from "@/components/ui/skeleton";
 import { HelpTooltip } from "@/components/ui/tooltip";
+import { TxProgressBanner } from "@/components/ui/tx-progress-banner";
+import { getSessionAgentKey } from "@/integrations/privy/privyBridge";
 import { cn } from "@/lib/cn";
 import { AgentKeyRevealModal } from "@/modules/wallet/_components/AgentKeyRevealModal";
 import { IssueCardModal } from "@/modules/wallet/_components/IssueCardModal";
@@ -28,6 +30,7 @@ import {
   formatTusd8,
   normalizeHandle,
   parseTusd8,
+  shortenHex,
 } from "@/utils/currency";
 
 export function AgentFleetWorkspace() {
@@ -35,6 +38,7 @@ export function AgentFleetWorkspace() {
   const loading = useKyrinStore((s) => s.loading);
   const pendingAction = useKyrinStore((s) => s.pendingAction);
   const session = useKyrinStore((s) => s.session);
+  const merchant = useKyrinStore((s) => s.merchant);
   const cards = useKyrinStore((s) => s.cards);
   const moneyFlow = useKyrinStore((s) => s.moneyFlow);
   const ephemeralAgentKey = useKyrinStore((s) => s.ephemeralAgentKey);
@@ -53,8 +57,9 @@ export function AgentFleetWorkspace() {
   );
 
   const [selectedCardId, setSelectedCardId] = useState<string>("");
-  const [merchantHandle, setMerchantHandle] = useState("datafeed");
+  const [merchantHandle, setMerchantHandle] = useState("");
   const [amount, setAmount] = useState("0.50");
+  const [agentPrivateKey, setAgentPrivateKey] = useState("");
   const [issueOpen, setIssueOpen] = useState(false);
   const [simResult, setSimResult] = useState<{
     tone: "settled" | "declined";
@@ -62,12 +67,36 @@ export function AgentFleetWorkspace() {
     detail: string;
   } | null>(null);
 
+  useEffect(() => {
+    if (!merchantHandle && merchant?.handle) {
+      setMerchantHandle(merchant.handle);
+    }
+  }, [merchant?.handle, merchantHandle]);
+
   const effectiveCardId =
     selectedCardId && agentCards.some((a) => a.card.id === selectedCardId)
       ? selectedCardId
       : (agentCards.find((a) => a.status === "ACTIVE")?.card.id ??
         agentCards[0]?.card.id ??
         "");
+
+  const selectedAgentCard = useMemo(
+    () => agentCards.find((a) => a.card.id === effectiveCardId)?.card ?? null,
+    [agentCards, effectiveCardId],
+  );
+
+  const signerMatchesWallet = Boolean(
+    selectedAgentCard &&
+      session.ownerAddress &&
+      selectedAgentCard.signerAddress.toLowerCase() ===
+        session.ownerAddress.toLowerCase(),
+  );
+  const hasCachedSessionKey = Boolean(
+    selectedAgentCard && getSessionAgentKey(selectedAgentCard.id),
+  );
+  const showAgentKeyInput = Boolean(
+    selectedAgentCard && !signerMatchesWallet && !hasCachedSessionKey,
+  );
 
   const stats = useMemo(() => {
     const activeCount = agentCards.filter((a) => a.status === "ACTIVE").length;
@@ -87,37 +116,86 @@ export function AgentFleetWorkspace() {
     desc: string;
   }) => {
     if (!effectiveCardId) return;
-    const targetMerchant = normalizeHandle(override?.merchant ?? merchantHandle);
+    setSimResult(null);
+
+    let targetMerchant = "";
+    try {
+      targetMerchant = normalizeHandle(override?.merchant ?? merchantHandle);
+    } catch (err) {
+      setSimResult({
+        tone: "declined",
+        title: "Invalid merchant @handle",
+        detail:
+          err instanceof Error
+            ? err.message
+            : "Enter a valid lowercase merchant @handle.",
+      });
+      return;
+    }
+
     const rawAmt = override?.amt ?? amount;
-    if (!targetMerchant) return;
+    if (!targetMerchant) {
+      setSimResult({
+        tone: "declined",
+        title: "Target merchant required",
+        detail:
+          "Enter a registered merchant @handle (for example your handle from /merchant).",
+      });
+      return;
+    }
 
     let amountBaseUnits: string;
     try {
       const parsed = parseTusd8(rawAmt);
-      if (parsed <= 0n) return;
+      if (parsed <= 0n) {
+        setSimResult({
+          tone: "declined",
+          title: "Invalid amount",
+          detail: "Charge subtotal must be greater than zero tUSD8.",
+        });
+        return;
+      }
       amountBaseUnits = parsed.toString();
     } catch {
+      setSimResult({
+        tone: "declined",
+        title: "Invalid amount format",
+        detail: "Enter a valid tUSD8 amount with up to 6 decimals.",
+      });
       return;
     }
 
-    const res = await simulateAgentX402({
-      cardId: effectiveCardId,
-      merchantHandle: targetMerchant,
-      amountBaseUnits,
-      description: override?.desc ?? `HTTP 402 · Paid API call to @${targetMerchant}`,
-    });
-
-    if (res.ok) {
-      setSimResult({
-        tone: "settled",
-        title: `HTTP 200 · Settled ${formatTusd8(res.entry.totalBaseUnits)} tUSD8 to @${targetMerchant}`,
-        detail: `Signed with Agent Card and settled via CardVault (0 tQDAY gas).`,
+    try {
+      const res = await simulateAgentX402({
+        cardId: effectiveCardId,
+        merchantHandle: targetMerchant,
+        amountBaseUnits,
+        description:
+          override?.desc ?? `HTTP 402 · Paid API call to @${targetMerchant}`,
+        agentPrivateKey: agentPrivateKey.trim() || undefined,
       });
-    } else {
+
+      if (res.ok) {
+        setSimResult({
+          tone: "settled",
+          title: `HTTP 200 · Settled ${formatTusd8(res.entry.totalBaseUnits)} tUSD8 to @${targetMerchant}`,
+          detail: `Signed with Agent Card and settled on QDay Aevum via CardVault (0 tQDAY gas).`,
+        });
+      } else {
+        setSimResult({
+          tone: "declined",
+          title: `HTTP 402 Blocked · ${res.errorCode}`,
+          detail: res.reasonHuman,
+        });
+      }
+    } catch (err) {
       setSimResult({
         tone: "declined",
-        title: `HTTP 402 Blocked · ${res.errorCode}`,
-        detail: res.reasonHuman,
+        title: "HTTP 402 Signing / Settlement Failed",
+        detail:
+          err instanceof Error
+            ? err.message
+            : "Failed to sign or settle HTTP 402 charge.",
       });
     }
   };
@@ -277,41 +355,46 @@ export function AgentFleetWorkspace() {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#5F5841]">
-                HTTP 402 · Live Agent Settlement Sandbox
+                HTTP 402 · Live Agent Payment Runner
               </p>
               <p className="mt-1 text-[13.5px] text-[#4F5666]">
-                Fire a real signed intent from any Agent Card to verify its caps and CoP allowlist live.
+                Execute a real signed HTTP 402 intent against your verified merchant or test live CardVault guardrails on QDay Aevum.
               </p>
             </div>
 
             <div className="flex flex-wrap gap-1.5">
+              {merchant?.handle && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="bg-white"
+                  disabled={pendingAction === `x402:${effectiveCardId}`}
+                  onClick={() => {
+                    setMerchantHandle(merchant.handle);
+                    setAmount("0.50");
+                    void handleRunSimulation({
+                      merchant: merchant.handle,
+                      amt: "0.50",
+                      desc: `HTTP 402 · Live API call to @${merchant.handle}`,
+                    });
+                  }}
+                >
+                  0.50 @{merchant.handle}
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 className="bg-white"
+                disabled={pendingAction === `x402:${effectiveCardId}`}
                 onClick={() => {
-                  setMerchantHandle("datafeed");
-                  setAmount("0.50");
-                  void handleRunSimulation({
-                    merchant: "datafeed",
-                    amt: "0.50",
-                    desc: "HTTP 402 · Price Oracle Query",
-                  });
-                }}
-              >
-                0.50 @datafeed
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="bg-white"
-                onClick={() => {
-                  setMerchantHandle("datafeed");
+                  const target = merchant?.handle || merchantHandle || "unknown-api";
+                  setMerchantHandle(target);
                   setAmount("3.00");
                   void handleRunSimulation({
-                    merchant: "datafeed",
+                    merchant: target,
                     amt: "3.00",
                     desc: "HTTP 402 · Over-Cap Spike Test",
                   });
@@ -324,6 +407,7 @@ export function AgentFleetWorkspace() {
                 variant="outline"
                 size="sm"
                 className="bg-white"
+                disabled={pendingAction === `x402:${effectiveCardId}`}
                 onClick={() => {
                   setMerchantHandle("unknown-api");
                   setAmount("0.50");
@@ -369,7 +453,7 @@ export function AgentFleetWorkspace() {
                   mono
                   value={merchantHandle}
                   onChange={(e) => setMerchantHandle(e.target.value)}
-                  placeholder="datafeed"
+                  placeholder={merchant?.handle ?? "your-merchant-handle"}
                   className="bg-white"
                 />
               </FormField>
@@ -398,9 +482,37 @@ export function AgentFleetWorkspace() {
                 disabled={pendingAction === `x402:${effectiveCardId}`}
                 onClick={() => void handleRunSimulation()}
               >
-                Send 402
+                {pendingAction === `x402:${effectiveCardId}` ? "Running..." : "Send 402"}
               </Button>
             </div>
+          </div>
+
+          {showAgentKeyInput && selectedAgentCard && (
+            <div className="mt-4 rounded-xl border border-[#E5DCC0] bg-white px-4 py-3">
+              <FormField
+                label="Agent Card Signer Key (KYRIN_AGENT_KEY)"
+                htmlFor="agent-session-key"
+                hint={`Required for ${shortenHex(selectedAgentCard.signerAddress, 6, 4)} in this tab`}
+                tooltip="Agent keys are never stored in Kyrin's database or localStorage. Paste the KYRIN_AGENT_KEY you saved at card creation to sign in this tab, or issue an Agent Card with My Privy Wallet."
+              >
+                <Input
+                  id="agent-session-key"
+                  type="password"
+                  mono
+                  value={agentPrivateKey}
+                  onChange={(e) => setAgentPrivateKey(e.target.value)}
+                  placeholder="0x... (64-hex private key held in browser RAM only)"
+                  autoComplete="off"
+                />
+              </FormField>
+            </div>
+          )}
+
+          <div className="mt-4">
+            <TxProgressBanner
+              active={pendingAction === `x402:${effectiveCardId}`}
+              actions={[`x402:${effectiveCardId}`, "settleCharge"]}
+            />
           </div>
 
           {simResult && (

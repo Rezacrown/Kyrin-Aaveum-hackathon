@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
 import { getAddress, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
+  LOCAL_HARDHAT_CHAIN_ID,
   computeHandleHash,
   getExplorerTxUrl,
   merchantRegistryAbi,
@@ -19,6 +19,10 @@ import {
   requireMasterKey,
 } from "@/server/config";
 import { mapMerchantRow } from "@/server/queries";
+import {
+  commitMerchantFromOnChain,
+  recordPendingRelayTx,
+} from "@/server/relayReconciler";
 import {
   enforceRelayerRateLimits,
   extractClientIp,
@@ -101,7 +105,7 @@ export async function POST(req: Request) {
         });
       }
 
-      const asyncMode = config.chainId !== 31337;
+      const asyncMode = config.chainId !== LOCAL_HARDHAT_CHAIN_ID;
       const { txHash } = await simulateAndSubmitRelayerTx({
         broadcastOnly: asyncMode,
         config,
@@ -157,6 +161,27 @@ export async function POST(req: Request) {
         .returning();
 
       const txHashLower = txHash.toLowerCase();
+      if (asyncMode) {
+        await recordPendingRelayTx({
+          db,
+          chainId: config.chainId,
+          txHash: txHashLower as Hex,
+          ownerAddress: owner,
+          action: "REGISTER_MERCHANT",
+          targetId: handleHash,
+          metadataJson: {
+            handleHash,
+            handle,
+            payoutAddress,
+            quoteSigner,
+            preferredToken,
+            active: true,
+            sealedQuoteKey: parsed.sealedQuoteKey ?? null,
+            webhookUrl,
+          },
+        });
+      }
+
       return NextResponse.json({
         txHash: txHashLower,
         status: asyncMode ? "PENDING" : "CONFIRMED",
@@ -179,7 +204,9 @@ export async function POST(req: Request) {
       });
     }
 
+    const asyncMode = config.chainId !== LOCAL_HARDHAT_CHAIN_ID;
     const { txHash } = await simulateAndSubmitRelayerTx({
+      broadcastOnly: asyncMode,
       config,
       publicClient,
       address: config.merchantRegistryAddress,
@@ -197,72 +224,54 @@ export async function POST(req: Request) {
       ],
     });
 
-    const [existing] = await db
-      .select()
-      .from(merchants)
-      .where(
-        and(
-          eq(merchants.chainId, config.chainId),
-          eq(merchants.handleHash, handleHash),
-        ),
-      );
+    const txHashLower = txHash.toLowerCase();
+    const explorerUrl = getExplorerTxUrl(config.chainId, txHashLower);
 
-    const onChain = existing
-      ? null
-      : await publicClient.readContract({
-          address: config.merchantRegistryAddress,
-          abi: merchantRegistryAbi,
-          functionName: "getMerchant",
-          args: [handleHash],
-        });
-
-    const resolvedHandle = existing?.handle ?? onChain?.handle ?? "merchant";
-    const resolvedWebhookSecret =
-      existing?.webhookSecret ?? `whsec_kyrin_${randomBytes(16).toString("hex")}`;
-    const resolvedWebhookUrl =
-      parsed.webhookUrl !== undefined
-        ? parsed.webhookUrl.trim() || null
-        : existing?.webhookUrl ?? null;
-
-    const [merchantRow] = await db
-      .insert(merchants)
-      .values({
+    if (asyncMode) {
+      await recordPendingRelayTx({
+        db,
         chainId: config.chainId,
-        handleHash,
-        handle: resolvedHandle,
+        txHash: txHashLower as Hex,
         ownerAddress: owner,
-        payoutAddress,
-        quoteSignerAddress: quoteSigner,
-        managedQuoteKeyEnc:
-          parsed.sealedQuoteKey ?? existing?.managedQuoteKeyEnc ?? null,
-        preferredToken,
-        webhookUrl: resolvedWebhookUrl,
-        webhookSecret: resolvedWebhookSecret,
-        active: parsed.active,
-      })
-      .onConflictDoUpdate({
-        target: [merchants.chainId, merchants.handleHash],
-        set: {
+        action: "UPDATE_MERCHANT",
+        targetId: handleHash,
+        metadataJson: {
+          handleHash,
           payoutAddress,
-          quoteSignerAddress: quoteSigner,
+          quoteSigner,
           preferredToken,
           active: parsed.active,
-          ...(parsed.sealedQuoteKey
-            ? { managedQuoteKeyEnc: parsed.sealedQuoteKey }
-            : {}),
-          ...(parsed.webhookUrl !== undefined
-            ? { webhookUrl: parsed.webhookUrl.trim() || null }
-            : {}),
-          webhookSecret: resolvedWebhookSecret,
-          updatedAt: new Date(),
+          sealedQuoteKey: parsed.sealedQuoteKey,
+          webhookUrl: parsed.webhookUrl,
         },
-      })
-      .returning();
+      });
+      return NextResponse.json({
+        status: "PENDING",
+        txHash: txHashLower,
+        handleHash,
+        explorerUrl,
+      });
+    }
 
-    const txHashLower = txHash.toLowerCase();
+    const merchantRow = await commitMerchantFromOnChain({
+      db,
+      config,
+      publicClient,
+      handleHash,
+      ownerAddress: owner,
+      payoutAddress,
+      quoteSigner,
+      preferredToken,
+      active: parsed.active,
+      sealedQuoteKey: parsed.sealedQuoteKey,
+      webhookUrl: parsed.webhookUrl,
+    });
+
     return NextResponse.json({
+      status: "CONFIRMED",
       txHash: txHashLower,
-      explorerUrl: getExplorerTxUrl(config.chainId, txHashLower),
+      handleHash,
+      explorerUrl,
       merchant: mapMerchantRow(merchantRow),
     });
   } catch (err) {

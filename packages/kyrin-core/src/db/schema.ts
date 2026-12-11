@@ -25,6 +25,17 @@ export type LedgerKindDb =
   | "CHARGE_SETTLED"
   | "CHARGE_DECLINED";
 export type LedgerStatusDb = "SETTLED" | "DECLINED";
+export type RelayTxActionDb =
+  | "DEPOSIT"
+  | "WITHDRAW_TREASURY"
+  | "ISSUE_CARD"
+  | "SET_FROZEN"
+  | "REVOKE_CARD"
+  | "SET_ALLOWLIST"
+  | "REGISTER_MERCHANT"
+  | "UPDATE_MERCHANT"
+  | "SETTLE_CHARGE";
+export type RelayTxStatusDb = "PENDING" | "CONFIRMED" | "REVERTED";
 
 export const supportedAssets = pgTable(
   "supported_assets",
@@ -233,6 +244,27 @@ export const indexerCursors = pgTable(
   (t) => [primaryKey({ columns: [t.chainId, t.contractAddress] })],
 );
 
+export const relayTxs = pgTable(
+  "relay_txs",
+  {
+    chainId: integer("chain_id").notNull(),
+    txHash: text("tx_hash").notNull(),
+    ownerAddress: text("owner_address").notNull(),
+    action: text("action").$type<RelayTxActionDb>().notNull(),
+    targetId: text("target_id"),
+    metadataJson: jsonb("metadata_json").$type<Record<string, unknown>>(),
+    status: text("status").$type<RelayTxStatusDb>().notNull().default("PENDING"),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.chainId, t.txHash] }),
+    index("relay_txs_status_idx").on(t.chainId, t.status, t.createdAt),
+    index("relay_txs_owner_idx").on(t.chainId, t.ownerAddress, t.status),
+  ],
+);
+
 export const kyrinSchema = {
   supportedAssets,
   merchants,
@@ -242,6 +274,7 @@ export const kyrinSchema = {
   ledgerEvents,
   webhookDeliveries,
   indexerCursors,
+  relayTxs,
 };
 
 export type SupportedAssetRow = typeof supportedAssets.$inferSelect;
@@ -252,3 +285,4 @@ export type ChargeRow = typeof charges.$inferSelect;
 export type LedgerEventRow = typeof ledgerEvents.$inferSelect;
 export type WebhookDeliveryRow = typeof webhookDeliveries.$inferSelect;
 export type IndexerCursorRow = typeof indexerCursors.$inferSelect;
+export type RelayTxRow = typeof relayTxs.$inferSelect;

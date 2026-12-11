@@ -36,6 +36,7 @@ export function useWalletWorkspace() {
   const pendingAction = useKyrinStore((s) => s.pendingAction);
   const session = useKyrinStore((s) => s.session);
   const treasury = useKyrinStore((s) => s.treasury);
+  const merchant = useKyrinStore((s) => s.merchant);
   const cards = useKyrinStore((s) => s.cards);
   const ephemeralAgentKey = useKyrinStore((s) => s.ephemeralAgentKey);
 
@@ -171,39 +172,66 @@ export function useWalletWorkspace() {
   };
 
   const handleToggleFreeze = async (cardId: string, freeze: boolean, label: string) => {
-    await toggleCardFrozen(cardId, freeze);
-    setBanner({
-      tone: "settled",
-      title: freeze ? `${label} frozen` : `${label} unfrozen`,
-      detail: freeze
-        ? "Any payment attempt using this card will decline cleanly with CardFrozen."
-        : "Card is ACTIVE again within its configured spending limits.",
-    });
+    try {
+      await toggleCardFrozen(cardId, freeze);
+      setBanner({
+        tone: "settled",
+        title: freeze ? `${label} frozen` : `${label} unfrozen`,
+        detail: freeze
+          ? "Any payment attempt using this card will decline cleanly with CardFrozen."
+          : "Card is ACTIVE again within its configured spending limits.",
+      });
+    } catch (err) {
+      setBanner({
+        tone: "declined",
+        title: freeze ? `Failed to freeze ${label}` : `Failed to unfreeze ${label}`,
+        detail: err instanceof Error ? err.message : "Unable to update card state.",
+      });
+    }
   };
 
   const handleRevoke = async (cardId: string, label: string) => {
-    await revokeCard(cardId);
-    setBanner({
-      tone: "declined",
-      title: `${label} permanently revoked`,
-      detail: "Signer authorization removed. Remaining Treasury funds are untouched.",
-    });
+    try {
+      await revokeCard(cardId);
+      setBanner({
+        tone: "declined",
+        title: `${label} permanently revoked`,
+        detail: "Signer authorization removed. Remaining Treasury funds are untouched.",
+      });
+    } catch (err) {
+      setBanner({
+        tone: "declined",
+        title: `Failed to revoke ${label}`,
+        detail: err instanceof Error ? err.message : "Unable to revoke card.",
+      });
+    }
   };
 
   const handleTestAgentX402 = async (
     cardId: string,
     scenario: "valid" | "over-cap" | "unlisted"
-  ): Promise<SettleChargeResult> => {
+  ): Promise<SettleChargeResult | null> => {
+    const targetHandle = merchant?.handle ?? "";
+    if ((scenario === "valid" || scenario === "over-cap") && !targetHandle) {
+      setBanner({
+        tone: "declined",
+        title: "Register a verified merchant @handle first",
+        detail:
+          "Claim a @handle under Merchant -> Overview to run live HTTP 402 payments against your store.",
+      });
+      return null;
+    }
+
     const config =
       scenario === "valid"
         ? {
-            merchantHandle: "datafeed",
+            merchantHandle: targetHandle,
             amountBaseUnits: "500000", // 0.50
-            description: "HTTP 402 · Telemetry API Query",
+            description: `HTTP 402 · Live API payment to @${targetHandle}`,
           }
         : scenario === "over-cap"
           ? {
-              merchantHandle: "datafeed",
+              merchantHandle: targetHandle,
               amountBaseUnits: "3000000", // 3.00 -> hits MaxPerTx or DailyLimit
               description: "HTTP 402 · Bulk Historical Dump",
             }
@@ -213,21 +241,33 @@ export function useWalletWorkspace() {
               description: "HTTP 402 · Unverified Endpoint",
             };
 
-    const res = await simulateAgentX402({ cardId, ...config });
-    if (res.ok) {
-      setBanner({
-        tone: "settled",
-        title: `HTTP 402 settled (${res.entry.merchantHandle})`,
-        detail: `Agent Card approved and settled cleanly. Inspect full trace in Money Flow.`,
-      });
-    } else {
+    try {
+      const res = await simulateAgentX402({ cardId, ...config });
+      if (res.ok) {
+        setBanner({
+          tone: "settled",
+          title: `HTTP 402 settled (@${res.entry.merchantHandle ?? config.merchantHandle})`,
+          detail: `Agent Card approved and settled cleanly. Inspect full trace in Money Flow.`,
+        });
+      } else {
+        setBanner({
+          tone: "declined",
+          title: `DECLINED · ${res.errorCode}`,
+          detail: res.reasonHuman,
+        });
+      }
+      return res;
+    } catch (err) {
       setBanner({
         tone: "declined",
-        title: `DECLINED · ${res.errorCode}`,
-        detail: res.reasonHuman,
+        title: "HTTP 402 Signing / Execution Failed",
+        detail:
+          err instanceof Error
+            ? err.message
+            : "Unable to sign or execute HTTP 402 call.",
       });
+      return null;
     }
-    return res;
   };
 
   return {

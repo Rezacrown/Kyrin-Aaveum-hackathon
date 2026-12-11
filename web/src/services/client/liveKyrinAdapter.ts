@@ -37,6 +37,7 @@ import {
   type PaymentRequiredPayload,
 } from "@kyrin/core";
 import {
+  cacheSessionAgentKey,
   getActiveWalletAddress,
   getCurrentPrivySessionUser,
   getPrivyAccessToken,
@@ -383,13 +384,136 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
     }
   }
 
+  type ProgressStage =
+    | "preparing"
+    | "signing"
+    | "broadcasting"
+    | "confirming"
+    | "confirmed"
+    | "error";
+
+  function emitProgress(detail: {
+    action: string;
+    stage: ProgressStage;
+    message: string;
+    txHash?: string;
+    explorerUrl?: string;
+  }): void {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("kyrin:tx-progress", { detail }));
+    }
+  }
+
+  async function pollRelayTxStatus<
+    T extends {
+      status?: string;
+      reason?: string;
+      error?: string;
+      txHash?: string;
+      explorerUrl?: string;
+    },
+  >(params: {
+    action: string;
+    txHash: Hex;
+    owner: Address;
+    token: string;
+    explorerUrl?: string;
+    extraQuery?: Record<string, string>;
+    confirmingMessage?: string;
+    confirmedMessage?: string;
+    revertFallback?: string;
+  }): Promise<T> {
+    emitProgress({
+      action: params.action,
+      stage: "confirming",
+      message:
+        params.confirmingMessage ??
+        "Broadcasted! Polling QDay Aevum for block confirmation...",
+      txHash: params.txHash,
+      explorerUrl: params.explorerUrl,
+    });
+
+    const deadlineMs = Date.now() + 15 * 60_000;
+    while (Date.now() < deadlineMs) {
+      await new Promise((r) => setTimeout(r, 2_000));
+      const q = new URLSearchParams({
+        txHash: params.txHash,
+        owner: params.owner,
+        ...(params.extraQuery ?? {}),
+      });
+      const stRes = await authFetch(`/api/relay/status?${q.toString()}`, {
+        token: params.token,
+        owner: params.owner,
+      }).catch(() => null);
+      const st = stRes ? await readJsonSafe<T>(stRes) : null;
+      if (st?.status === "SUCCESS") {
+        emitProgress({
+          action: params.action,
+          stage: "confirmed",
+          message: params.confirmedMessage ?? "Confirmed on QDay Aevum!",
+          txHash: params.txHash,
+          explorerUrl: st.explorerUrl ?? params.explorerUrl,
+        });
+        return st;
+      }
+      if (st?.status === "REVERTED") {
+        const msg =
+          st.reason ?? params.revertFallback ?? "Transaction reverted on-chain.";
+        emitProgress({
+          action: params.action,
+          stage: "error",
+          message: msg,
+          txHash: params.txHash,
+          explorerUrl: st.explorerUrl ?? params.explorerUrl,
+        });
+        throw new Error(msg);
+      }
+    }
+
+    const timeoutMsg = `Transaction ${params.txHash} is still pending on Aevum. It remains tracked in Postgres and will finish syncing automatically once mined.`;
+    emitProgress({
+      action: params.action,
+      stage: "error",
+      message: timeoutMsg,
+      txHash: params.txHash,
+      explorerUrl: params.explorerUrl,
+    });
+    throw new Error(timeoutMsg);
+  }
+
   async function signCardSpendIntent(params: {
     cardId: string;
     owner: Address;
     onChainSigner: Address;
     typedData: TypedDataInput;
     chainId: number;
+    agentPrivateKey?: string;
   }): Promise<Hex> {
+    const rawOverride = params.agentPrivateKey?.trim();
+    if (rawOverride) {
+      const normalizedKey = (
+        rawOverride.startsWith("0x") ? rawOverride : `0x${rawOverride}`
+      ) as Hex;
+      if (!/^0x[a-fA-F0-9]{64}$/.test(normalizedKey)) {
+        throw new Error(
+          "Invalid KYRIN_AGENT_KEY format — expected a 64-character hex private key.",
+        );
+      }
+      const account = privateKeyToAccount(normalizedKey);
+      if (
+        params.onChainSigner !== zeroAddress &&
+        account.address.toLowerCase() !== params.onChainSigner.toLowerCase()
+      ) {
+        throw new Error(
+          `Entered KYRIN_AGENT_KEY signs for ${account.address}, but this card's on-chain signer is ${params.onChainSigner}.`,
+        );
+      }
+      cacheSessionAgentKey(params.cardId, normalizedKey);
+      return account.signTypedData(
+        params.typedData as Parameters<typeof account.signTypedData>[0],
+      );
+    }
+
     const sessionKey = getSessionAgentKey(params.cardId);
     if (sessionKey) {
       const account = privateKeyToAccount(sessionKey);
@@ -411,7 +535,7 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
     }
 
     throw new Error(
-      `Card signer ${params.onChainSigner} is not available in this browser session. For Agent Cards created earlier, sign via CLI with KYRIN_AGENT_KEY.`,
+      `Card signer ${params.onChainSigner} is not in this browser tab's memory. Paste its KYRIN_AGENT_KEY above to sign here, or issue a card with your Privy wallet.`,
     );
   }
 
@@ -432,25 +556,21 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
     }
 
     const endpoint = forceSync ? "/api/snapshot?sync=1" : "/api/snapshot";
-    try {
-      const res = await authFetch(endpoint, {
-        token,
-        owner: activeOwner,
-      });
-      if (res.ok) {
-        const snap = (await res.json()) as KyrinAppSnapshot;
-        return snap;
-      }
-      if (res.status === 401) {
-        const cfg = await fetchGatewayConfig(false);
-        return buildEmptySnapshot(cfg);
-      }
-      const cfg = await fetchGatewayConfig(false);
-      return buildEmptySnapshot(cfg, { session: getCurrentPrivySessionUser() });
-    } catch {
-      const cfg = await fetchGatewayConfig(false);
-      return buildEmptySnapshot(cfg, { session: getCurrentPrivySessionUser() });
+    const res = await authFetch(endpoint, {
+      token,
+      owner: activeOwner,
+    });
+    if (res.ok) {
+      return (await res.json()) as KyrinAppSnapshot;
     }
+    if (res.status === 401) {
+      const cfg = await fetchGatewayConfig(false);
+      return buildEmptySnapshot(cfg);
+    }
+    const errBody = await readJsonSafe(res);
+    throw new Error(
+      extractErrorMessage(errBody, `Failed to load Gateway snapshot (${res.status}).`),
+    );
   }
 
   function chargeFromPaymentRequired(
@@ -480,8 +600,18 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
   }
 
   async function settleChargeInternal(
-    input: SettleChargeRequest,
+    input: SettleChargeRequest & {
+      agentPrivateKey?: string;
+      progressAction?: string;
+    },
   ): Promise<SettleChargeResult> {
+    const progressAction = input.progressAction ?? "settleCharge";
+    emitProgress({
+      action: progressAction,
+      stage: "preparing",
+      message: "Reading charge quote and CardVault state...",
+    });
+
     const { owner, token, cfg, client } = await requireAuthContext();
 
     const chargeRes = await fetch(
@@ -521,7 +651,7 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
       getChainNowSeconds(client),
     ]);
 
-    const deadline = nowSec + 300n;
+    const deadline = nowSec + 3600n;
     const intentTyped = buildCardSpendIntentTypedData({
       chainId: cfg.chainId,
       cardVault: cardVaultAddress,
@@ -533,12 +663,25 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
       nonce: onChainCard.spendNonce,
     });
 
+    emitProgress({
+      action: progressAction,
+      stage: "signing",
+      message: "Sign EIP-712 CardSpendIntent...",
+    });
+
     const cardSignature = await signCardSpendIntent({
       cardId: cardIdHex,
       owner,
       onChainSigner: onChainCard.signer,
       typedData: intentTyped,
       chainId: cfg.chainId,
+      agentPrivateKey: input.agentPrivateKey,
+    });
+
+    emitProgress({
+      action: progressAction,
+      stage: "broadcasting",
+      message: "Simulating CardVault guardrails & broadcasting...",
     });
 
     const settleRes = await authFetch("/api/relay/settle", {
@@ -564,6 +707,9 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
 
     const settleBody = await readJsonSafe<{
       ok?: boolean;
+      status?: string;
+      txHash?: Hex;
+      explorerUrl?: string;
       charge?: Charge;
       card?: VirtualCard;
       treasury?: TreasurySummary;
@@ -580,6 +726,12 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
       settleBody?.ok === false &&
       settleBody.declinedEntry
     ) {
+      emitProgress({
+        action: progressAction,
+        stage: "error",
+        message:
+          settleBody.reasonHuman ?? "Payment declined by CardVault guardrails.",
+      });
       return {
         ok: false,
         errorCode: (settleBody.errorCode ?? "TransactionFailed") as GuardrailErrorCode,
@@ -589,9 +741,49 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
       };
     }
 
+    if (!settleRes.ok || !settleBody?.ok) {
+      throw new Error(
+        extractErrorMessage(settleBody, "Failed to settle charge."),
+      );
+    }
+
+    if (settleBody.status === "PENDING" && settleBody.txHash) {
+      const st = await pollRelayTxStatus<{
+        status?: string;
+        reason?: string;
+        error?: string;
+        txHash?: string;
+        explorerUrl?: string;
+        charge?: Charge;
+        card?: VirtualCard;
+        treasury?: TreasurySummary;
+        entry?: MoneyFlowEntry;
+        webhook?: WebhookDelivery;
+      }>({
+        action: progressAction,
+        txHash: settleBody.txHash,
+        owner,
+        token,
+        explorerUrl: settleBody.explorerUrl,
+        confirmedMessage: "Charge settled on QDay Aevum!",
+        revertFallback: "Settlement transaction reverted on-chain.",
+      });
+
+      if (!st.charge || !st.card || !st.treasury || !st.entry) {
+        throw new Error("Confirmed settlement returned incomplete state.");
+      }
+
+      return {
+        ok: true,
+        charge: st.charge,
+        card: st.card,
+        treasury: st.treasury,
+        entry: st.entry,
+        ...(st.webhook ? { webhook: st.webhook } : {}),
+      };
+    }
+
     if (
-      !settleRes.ok ||
-      !settleBody?.ok ||
       !settleBody.charge ||
       !settleBody.card ||
       !settleBody.treasury ||
@@ -601,6 +793,14 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         extractErrorMessage(settleBody, "Failed to settle charge."),
       );
     }
+
+    emitProgress({
+      action: progressAction,
+      stage: "confirmed",
+      message: "Charge settled on-chain!",
+      txHash: settleBody.txHash,
+      explorerUrl: settleBody.explorerUrl,
+    });
 
     return {
       ok: true,
@@ -626,6 +826,11 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
     },
 
     async depositTreasury(amountBaseUnits) {
+      emitProgress({
+        action: "deposit",
+        stage: "preparing",
+        message: "Preparing EIP-3009 authorization...",
+      });
       const { owner, token, cfg, client } = await requireAuthContext();
       const amount = BigInt(amountBaseUnits);
       if (amount <= 0n) {
@@ -654,11 +859,21 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         tokenVersion: version,
       });
 
+      emitProgress({
+        action: "deposit",
+        stage: "signing",
+        message: "Sign EIP-3009 authorization in your wallet...",
+      });
       const signature = await signTypedDataWithActiveWallet(
         typedData,
         cfg.chainId,
       );
 
+      emitProgress({
+        action: "deposit",
+        stage: "broadcasting",
+        message: "Broadcasting gasless deposit via Kyrin Relayer...",
+      });
       const res = await authFetch("/api/relay/deposit", {
         method: "POST",
         token,
@@ -677,12 +892,45 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
       });
 
       const body = await readJsonSafe<{
+        status?: string;
+        txHash?: Hex;
+        explorerUrl?: string;
         treasury?: TreasurySummary;
         entry?: MoneyFlowEntry;
         error?: string;
       }>(res);
 
-      if (!res.ok || !body?.treasury || !body?.entry) {
+      if (!res.ok) {
+        throw new Error(
+          extractErrorMessage(body, "Gasless treasury deposit failed."),
+        );
+      }
+
+      if (body?.status === "PENDING" && body.txHash) {
+        const st = await pollRelayTxStatus<{
+          status?: string;
+          reason?: string;
+          error?: string;
+          txHash?: string;
+          explorerUrl?: string;
+          treasury?: TreasurySummary;
+          entry?: MoneyFlowEntry;
+        }>({
+          action: "deposit",
+          txHash: body.txHash,
+          owner,
+          token,
+          explorerUrl: body.explorerUrl,
+          confirmedMessage: "Treasury deposit confirmed on QDay Aevum!",
+          revertFallback: "Treasury deposit reverted on-chain.",
+        });
+        if (!st.treasury || !st.entry) {
+          throw new Error("Confirmed deposit returned incomplete state.");
+        }
+        return { treasury: st.treasury, entry: st.entry };
+      }
+
+      if (!body?.treasury || !body?.entry) {
         throw new Error(
           extractErrorMessage(body, "Gasless treasury deposit failed."),
         );
@@ -692,6 +940,11 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
     },
 
     async withdrawTreasury(amountBaseUnits, toAddress) {
+      emitProgress({
+        action: "withdraw",
+        stage: "preparing",
+        message: "Preparing withdrawal authorization...",
+      });
       const { owner, token, cfg, client } = await requireAuthContext();
       const amount = BigInt(amountBaseUnits);
       if (amount <= 0n) {
@@ -721,11 +974,21 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         deadline,
       });
 
+      emitProgress({
+        action: "withdraw",
+        stage: "signing",
+        message: "Sign WithdrawTreasuryMeta in your wallet...",
+      });
       const signature = await signTypedDataWithActiveWallet(
         typedData,
         cfg.chainId,
       );
 
+      emitProgress({
+        action: "withdraw",
+        stage: "broadcasting",
+        message: "Broadcasting withdrawal via Kyrin Relayer...",
+      });
       const res = await authFetch("/api/relay/card", {
         method: "POST",
         token,
@@ -743,12 +1006,45 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
       });
 
       const body = await readJsonSafe<{
+        status?: string;
+        txHash?: Hex;
+        explorerUrl?: string;
         treasury?: TreasurySummary;
         entry?: MoneyFlowEntry;
         error?: string;
       }>(res);
 
-      if (!res.ok || !body?.treasury || !body?.entry) {
+      if (!res.ok) {
+        throw new Error(
+          extractErrorMessage(body, "Treasury withdrawal failed."),
+        );
+      }
+
+      if (body?.status === "PENDING" && body.txHash) {
+        const st = await pollRelayTxStatus<{
+          status?: string;
+          reason?: string;
+          error?: string;
+          txHash?: string;
+          explorerUrl?: string;
+          treasury?: TreasurySummary;
+          entry?: MoneyFlowEntry;
+        }>({
+          action: "withdraw",
+          txHash: body.txHash,
+          owner,
+          token,
+          explorerUrl: body.explorerUrl,
+          confirmedMessage: "Treasury withdrawal confirmed on QDay Aevum!",
+          revertFallback: "Treasury withdrawal reverted on-chain.",
+        });
+        if (!st.treasury || !st.entry) {
+          throw new Error("Confirmed withdrawal returned incomplete state.");
+        }
+        return { treasury: st.treasury, entry: st.entry };
+      }
+
+      if (!body?.treasury || !body?.entry) {
         throw new Error(
           extractErrorMessage(body, "Treasury withdrawal failed."),
         );
@@ -758,6 +1054,11 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
     },
 
     async issueCard(input: IssueCardRequest) {
+      emitProgress({
+        action: "issueCard",
+        stage: "preparing",
+        message: "Preparing card issuance meta-transaction...",
+      });
       const { owner, token, cfg, client } = await requireAuthContext();
       const signer = getAddress(input.signerAddress.trim());
 
@@ -801,11 +1102,21 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         deadline,
       });
 
+      emitProgress({
+        action: "issueCard",
+        stage: "signing",
+        message: "Sign IssueCardMeta (EIP-712) in your wallet...",
+      });
       const signature = await signTypedDataWithActiveWallet(
         typedData,
         cfg.chainId,
       );
 
+      emitProgress({
+        action: "issueCard",
+        stage: "broadcasting",
+        message: "Broadcasting IssueCard tx via Kyrin Relayer...",
+      });
       const res = await authFetch("/api/relay/card", {
         method: "POST",
         token,
@@ -832,18 +1143,63 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         },
       });
 
-      const body = await readJsonSafe<{ card?: VirtualCard; error?: string }>(
-        res,
-      );
+      const body = await readJsonSafe<{
+        status?: string;
+        txHash?: Hex;
+        explorerUrl?: string;
+        card?: VirtualCard;
+        error?: string;
+      }>(res);
 
-      if (!res.ok || !body?.card) {
+      if (!res.ok) {
         throw new Error(extractErrorMessage(body, "Failed to issue card."));
       }
+
+      if (body?.status === "PENDING" && body.txHash) {
+        const st = await pollRelayTxStatus<{
+          status?: string;
+          reason?: string;
+          error?: string;
+          txHash?: string;
+          explorerUrl?: string;
+          card?: VirtualCard;
+        }>({
+          action: "issueCard",
+          txHash: body.txHash,
+          owner,
+          token,
+          explorerUrl: body.explorerUrl,
+          confirmedMessage: "Virtual card issued on QDay Aevum!",
+          revertFallback: "Card issuance reverted on-chain.",
+        });
+        if (!st.card) {
+          throw new Error("Confirmed card issuance returned no card record.");
+        }
+        return { card: st.card };
+      }
+
+      if (!body?.card) {
+        throw new Error(extractErrorMessage(body, "Failed to issue card."));
+      }
+
+      emitProgress({
+        action: "issueCard",
+        stage: "confirmed",
+        message: "Virtual card issued on QDay Aevum!",
+        txHash: body.txHash,
+        explorerUrl: body.explorerUrl,
+      });
 
       return { card: body.card };
     },
 
     async setCardFrozen(cardId, frozen) {
+      const actionKey = `freeze:${cardId}`;
+      emitProgress({
+        action: actionKey,
+        stage: "preparing",
+        message: frozen ? "Preparing card freeze..." : "Preparing card unfreeze...",
+      });
       const { owner, token, cfg, client } = await requireAuthContext();
       const cardIdHex = cardId.trim().toLowerCase() as Hex;
 
@@ -868,11 +1224,21 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         deadline,
       });
 
+      emitProgress({
+        action: actionKey,
+        stage: "signing",
+        message: "Sign SetCardFrozenMeta in your wallet...",
+      });
       const signature = await signTypedDataWithActiveWallet(
         typedData,
         cfg.chainId,
       );
 
+      emitProgress({
+        action: actionKey,
+        stage: "broadcasting",
+        message: "Broadcasting card state update...",
+      });
       const res = await authFetch("/api/relay/card", {
         method: "POST",
         token,
@@ -888,11 +1254,43 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         },
       });
 
-      const body = await readJsonSafe<{ card?: VirtualCard; error?: string }>(
-        res,
-      );
+      const body = await readJsonSafe<{
+        status?: string;
+        txHash?: Hex;
+        explorerUrl?: string;
+        card?: VirtualCard;
+        error?: string;
+      }>(res);
 
-      if (!res.ok || !body?.card) {
+      if (!res.ok) {
+        throw new Error(
+          extractErrorMessage(body, "Failed to update card freeze state."),
+        );
+      }
+
+      if (body?.status === "PENDING" && body.txHash) {
+        const st = await pollRelayTxStatus<{
+          status?: string;
+          reason?: string;
+          error?: string;
+          txHash?: string;
+          explorerUrl?: string;
+          card?: VirtualCard;
+        }>({
+          action: actionKey,
+          txHash: body.txHash,
+          owner,
+          token,
+          explorerUrl: body.explorerUrl,
+          confirmedMessage: frozen ? "Card frozen on-chain!" : "Card unfrozen on-chain!",
+        });
+        if (!st.card) {
+          throw new Error("Card status update confirmed without card payload.");
+        }
+        return { card: st.card };
+      }
+
+      if (!body?.card) {
         throw new Error(
           extractErrorMessage(body, "Failed to update card freeze state."),
         );
@@ -902,6 +1300,12 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
     },
 
     async revokeCard(cardId) {
+      const actionKey = `revoke:${cardId}`;
+      emitProgress({
+        action: actionKey,
+        stage: "preparing",
+        message: "Preparing permanent card revocation...",
+      });
       const { owner, token, cfg, client } = await requireAuthContext();
       const cardIdHex = cardId.trim().toLowerCase() as Hex;
 
@@ -925,11 +1329,21 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         deadline,
       });
 
+      emitProgress({
+        action: actionKey,
+        stage: "signing",
+        message: "Sign RevokeCardMeta in your wallet...",
+      });
       const signature = await signTypedDataWithActiveWallet(
         typedData,
         cfg.chainId,
       );
 
+      emitProgress({
+        action: actionKey,
+        stage: "broadcasting",
+        message: "Broadcasting card revocation...",
+      });
       const res = await authFetch("/api/relay/card", {
         method: "POST",
         token,
@@ -944,11 +1358,41 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         },
       });
 
-      const body = await readJsonSafe<{ card?: VirtualCard; error?: string }>(
-        res,
-      );
+      const body = await readJsonSafe<{
+        status?: string;
+        txHash?: Hex;
+        explorerUrl?: string;
+        card?: VirtualCard;
+        error?: string;
+      }>(res);
 
-      if (!res.ok || !body?.card) {
+      if (!res.ok) {
+        throw new Error(extractErrorMessage(body, "Failed to revoke card."));
+      }
+
+      if (body?.status === "PENDING" && body.txHash) {
+        const st = await pollRelayTxStatus<{
+          status?: string;
+          reason?: string;
+          error?: string;
+          txHash?: string;
+          explorerUrl?: string;
+          card?: VirtualCard;
+        }>({
+          action: actionKey,
+          txHash: body.txHash,
+          owner,
+          token,
+          explorerUrl: body.explorerUrl,
+          confirmedMessage: "Card permanently revoked on-chain!",
+        });
+        if (!st.card) {
+          throw new Error("Card revocation confirmed without card payload.");
+        }
+        return { card: st.card };
+      }
+
+      if (!body?.card) {
         throw new Error(extractErrorMessage(body, "Failed to revoke card."));
       }
 
@@ -956,18 +1400,6 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
     },
 
     async registerMerchant(input: RegisterMerchantRequest) {
-      const emitProgress = (detail: {
-        action: string;
-        stage: "preparing" | "signing" | "broadcasting" | "confirming" | "confirmed" | "error";
-        message: string;
-        txHash?: string;
-        explorerUrl?: string;
-      }) => {
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("kyrin:tx-progress", { detail }));
-        }
-      };
-
       emitProgress({
         action: "registerMerchant",
         stage: "preparing",
@@ -1097,59 +1529,25 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         return { merchant: relayBody.merchant };
       }
 
-      emitProgress({
+      const st = await pollRelayTxStatus<{
+        status?: string;
+        merchant?: MerchantProfile | null;
+        reason?: string;
+        error?: string;
+        explorerUrl?: string;
+      }>({
         action: "registerMerchant",
-        stage: "confirming",
-        message: "Broadcasted! Polling QDay Aevum for block confirmation...",
         txHash: relayBody.txHash,
+        owner,
+        token,
         explorerUrl: relayBody.explorerUrl,
-      });
-
-      // Broadcast done; poll until the testnet includes it (can take minutes).
-      const deadlineMs = Date.now() + 15 * 60_000;
-      while (Date.now() < deadlineMs) {
-        await new Promise((r) => setTimeout(r, 2_000));
-        const q = new URLSearchParams({
-          txHash: relayBody.txHash,
-          owner,
+        extraQuery: {
           handleHash: relayBody.handleHash ?? prepBody.handleHash,
-        });
-        const stRes = await authFetch(`/api/relay/status?${q.toString()}`, {
-          token,
-          owner,
-        }).catch(() => null);
-        const st = stRes
-          ? await readJsonSafe<{
-              status?: string;
-              merchant?: MerchantProfile | null;
-              reason?: string;
-              error?: string;
-            }>(stRes)
-          : null;
-        if (st?.status === "SUCCESS") {
-          emitProgress({
-            action: "registerMerchant",
-            stage: "confirmed",
-            message: "Confirmed on QDay Aevum!",
-            txHash: relayBody.txHash,
-            explorerUrl: relayBody.explorerUrl,
-          });
-          return { merchant: st.merchant ?? relayBody.merchant };
-        }
-        if (st?.status === "REVERTED") {
-          emitProgress({
-            action: "registerMerchant",
-            stage: "error",
-            message: st.reason ?? "Transaction reverted on-chain.",
-            txHash: relayBody.txHash,
-            explorerUrl: relayBody.explorerUrl,
-          });
-          throw new Error(st.reason ?? "Merchant registration reverted on-chain.");
-        }
-      }
-      throw new Error(
-        `Registration tx ${relayBody.txHash} is still pending on the testnet. Refresh in a minute; it should still confirm.`,
-      );
+        },
+        confirmedMessage: "Confirmed on QDay Aevum!",
+        revertFallback: "Merchant registration reverted on-chain.",
+      });
+      return { merchant: st.merchant ?? relayBody.merchant };
     },
 
     async updateWebhook(webhookUrl) {
@@ -1319,7 +1717,7 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
             );
           }
 
-          const deadline = nowSec + 300n;
+          const deadline = nowSec + 3600n;
           const intentTyped = buildCardSpendIntentTypedData({
             chainId: cfg.chainId,
             cardVault: paymentRequired.cardVault
@@ -1339,6 +1737,7 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
             onChainSigner: onChainCard.signer,
             typedData: intentTyped,
             chainId: cfg.chainId,
+            agentPrivateKey: input.agentPrivateKey,
           });
 
           const paymentSigHeader = encodePaymentSignature({
@@ -1509,6 +1908,8 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
             chargeId: createdCharge.chargeId,
             cardId: cardIdHex,
             maxFeeBaseUnits: createdCharge.platformFeeBaseUnits,
+            agentPrivateKey: input.agentPrivateKey,
+            progressAction: `x402:${cardIdHex}`,
           });
           return {
             ...settled,
@@ -1529,7 +1930,7 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
       const amount = BigInt(input.amountBaseUnits);
       const maxFee = quotePlatformFee(amount, cfg.feeBps);
       const quoteExpiresAt = nowSec + 900n;
-      const deadline = nowSec + 300n;
+      const deadline = nowSec + 3600n;
 
       const syntheticQuote: ChargeQuoteJson = {
         chargeId,
@@ -1557,6 +1958,7 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
         onChainSigner: onChainCard.signer,
         typedData: intentTyped,
         chainId: cfg.chainId,
+        agentPrivateKey: input.agentPrivateKey,
       });
 
       const settleRes = await authFetch("/api/relay/settle", {
@@ -1582,6 +1984,14 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
 
       const settleBody = await readJsonSafe<{
         ok?: boolean;
+        status?: string;
+        txHash?: Hex;
+        explorerUrl?: string;
+        charge?: Charge;
+        card?: VirtualCard;
+        treasury?: TreasurySummary;
+        entry?: MoneyFlowEntry;
+        webhook?: WebhookDelivery;
         errorCode?: GuardrailErrorCode;
         reasonHuman?: string;
         declinedEntry?: MoneyFlowEntry;
@@ -1602,6 +2012,38 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
             "Merchant is outside this card's approved @handle allowlist.",
           declinedEntry: settleBody.declinedEntry,
         };
+      }
+
+      if (settleBody?.ok && settleBody.status === "PENDING" && settleBody.txHash) {
+        const st = await pollRelayTxStatus<{
+          status?: string;
+          reason?: string;
+          error?: string;
+          txHash?: string;
+          explorerUrl?: string;
+          charge?: Charge;
+          card?: VirtualCard;
+          treasury?: TreasurySummary;
+          entry?: MoneyFlowEntry;
+          webhook?: WebhookDelivery;
+        }>({
+          action: `x402:${cardIdHex}`,
+          txHash: settleBody.txHash,
+          owner,
+          token,
+          explorerUrl: settleBody.explorerUrl,
+          confirmedMessage: "HTTP 402 charge settled on QDay Aevum!",
+        });
+        if (st.charge && st.card && st.treasury && st.entry) {
+          return {
+            ok: true,
+            charge: st.charge,
+            card: st.card,
+            treasury: st.treasury,
+            entry: st.entry,
+            ...(st.webhook ? { webhook: st.webhook } : {}),
+          };
+        }
       }
 
       throw new Error(

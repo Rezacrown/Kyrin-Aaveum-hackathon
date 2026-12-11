@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
-import { and, eq, sql } from "drizzle-orm";
-import { getAddress, parseEventLogs, type Hex } from "viem";
+import { getAddress, type Hex } from "viem";
 import {
+  LOCAL_HARDHAT_CHAIN_ID,
   cardVaultAbi,
   getExplorerTxUrl,
   relayDepositSchema,
   splitSignature,
 } from "@kyrin/core";
-import { ledgerEvents } from "@kyrin/core/db";
 import { requirePrivyOwner } from "@/server/auth";
 import {
   GatewayHttpError,
@@ -15,6 +14,10 @@ import {
   errorToResponse,
 } from "@/server/config";
 import { getTreasurySummary, mapLedgerEventRow } from "@/server/queries";
+import {
+  commitDepositFromReceipt,
+  recordPendingRelayTx,
+} from "@/server/relayReconciler";
 import {
   enforceRelayerRateLimits,
   extractClientIp,
@@ -64,10 +67,12 @@ export async function POST(req: Request) {
 
     const { v, r, s } = splitSignature(parsed.signature as Hex);
     const amount = BigInt(parsed.amount);
+    const asyncMode = config.chainId !== LOCAL_HARDHAT_CHAIN_ID;
 
     const { txHash, receipt } =
       parsed.mode === "EIP3009"
         ? await simulateAndSubmitRelayerTx({
+            broadcastOnly: asyncMode,
             config,
             publicClient,
             address: config.cardVaultAddress,
@@ -86,6 +91,7 @@ export async function POST(req: Request) {
             ],
           })
         : await simulateAndSubmitRelayerTx({
+            broadcastOnly: asyncMode,
             config,
             publicClient,
             address: config.cardVaultAddress,
@@ -94,45 +100,39 @@ export async function POST(req: Request) {
             args: [token, owner, amount, BigInt(parsed.deadline), v, r, s],
           });
 
-    const parsedLogs = parseEventLogs({
-      abi: cardVaultAbi,
-      logs: receipt.logs,
-      strict: false,
-    });
-    const depositLog = parsedLogs.find(
-      (l) => l.eventName === "TreasuryDeposited",
-    );
-    const actualAmount = (depositLog?.args.amount ?? amount).toString();
     const txHashLower = txHash.toLowerCase();
-    const blockNumber = Number(receipt.blockNumber);
+    const explorerUrl = getExplorerTxUrl(config.chainId, txHashLower);
 
-    const [insertedRow] = await db
-      .insert(ledgerEvents)
-      .values({
+    if (asyncMode) {
+      await recordPendingRelayTx({
+        db,
         chainId: config.chainId,
+        txHash: txHashLower as Hex,
         ownerAddress: owner,
-        tokenAddress: token,
-        direction: "IN",
-        kind: "TREASURY_DEPOSIT",
-        status: "SETTLED",
-        subtotalBaseUnits: actualAmount,
-        feeBaseUnits: "0",
-        totalBaseUnits: actualAmount,
-        txHash: txHashLower,
-        blockNumber,
-      })
-      .onConflictDoUpdate({
-        target: [
-          ledgerEvents.chainId,
-          ledgerEvents.txHash,
-          ledgerEvents.kind,
-        ],
-        targetWhere: sql`tx_hash IS NOT NULL`,
-        set: {
-          blockNumber,
+        action: "DEPOSIT",
+        targetId: token,
+        metadataJson: {
+          token,
+          amount: amount.toString(),
+          mode: parsed.mode,
         },
-      })
-      .returning();
+      });
+      return NextResponse.json({
+        status: "PENDING",
+        txHash: txHashLower,
+        explorerUrl,
+      });
+    }
+
+    const entryRow = await commitDepositFromReceipt({
+      db,
+      chainId: config.chainId,
+      owner,
+      token,
+      amount,
+      txHash: txHashLower as Hex,
+      receipt,
+    });
 
     const treasury = await getTreasurySummary({
       config,
@@ -140,25 +140,10 @@ export async function POST(req: Request) {
       ownerAddress: owner,
     });
 
-    // Ensure row exists cleanly if conflict returned null (drizzle returning always returns row)
-    const entryRow =
-      insertedRow ??
-      (
-        await db
-          .select()
-          .from(ledgerEvents)
-          .where(
-            and(
-              eq(ledgerEvents.chainId, config.chainId),
-              eq(ledgerEvents.txHash, txHashLower),
-              eq(ledgerEvents.kind, "TREASURY_DEPOSIT"),
-            ),
-          )
-      )[0];
-
     return NextResponse.json({
+      status: "CONFIRMED",
       txHash: txHashLower,
-      explorerUrl: getExplorerTxUrl(config.chainId, txHashLower),
+      explorerUrl,
       treasury,
       entry: mapLedgerEventRow(entryRow),
     });

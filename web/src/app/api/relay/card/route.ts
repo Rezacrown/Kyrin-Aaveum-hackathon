@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
-import { and, eq, inArray, sql } from "drizzle-orm";
-import { getAddress, parseEventLogs, zeroAddress, type Hex } from "viem";
+import { and, eq, inArray } from "drizzle-orm";
+import { getAddress, zeroAddress, type Hex } from "viem";
 import {
+  LOCAL_HARDHAT_CHAIN_ID,
   cardVaultAbi,
   computeHandleHash,
   getExplorerTxUrl,
-  normalizeHandle,
   relayCardSchema,
 } from "@kyrin/core";
-import { ledgerEvents, merchants, virtualCards } from "@kyrin/core/db";
+import { merchants } from "@kyrin/core/db";
 import { requirePrivyOwner } from "@/server/auth";
 import {
   GatewayHttpError,
@@ -21,10 +21,15 @@ import {
   mapVirtualCardRow,
 } from "@/server/queries";
 import {
+  commitCardRowFromOnChain,
+  commitIssueCardFromReceipt,
+  commitWithdrawFromReceipt,
+  recordPendingRelayTx,
+} from "@/server/relayReconciler";
+import {
   enforceRelayerRateLimits,
   extractClientIp,
   simulateAndSubmitRelayerTx,
-  syncCardFromOnChain,
 } from "@/server/relayer";
 
 export const runtime = "nodejs";
@@ -49,6 +54,8 @@ export async function POST(req: Request) {
     const auth = await requirePrivyOwner(req, parsed.owner, config);
     const owner = getAddress(auth.primaryOwner);
     enforceRelayerRateLimits(extractClientIp(req), owner, config);
+
+    const asyncMode = config.chainId !== LOCAL_HARDHAT_CHAIN_ID;
 
     if (parsed.action === "ISSUE_CARD") {
       const { params } = parsed;
@@ -87,6 +94,7 @@ export async function POST(req: Request) {
       const cardTypeNum = params.cardType === "HUMAN" ? 0 : 1;
 
       const { txHash, receipt, simResult } = await simulateAndSubmitRelayerTx({
+        broadcastOnly: asyncMode,
         config,
         publicClient,
         address: config.cardVaultAddress,
@@ -110,96 +118,65 @@ export async function POST(req: Request) {
         ],
       });
 
-      const parsedLogs = parseEventLogs({
-        abi: cardVaultAbi,
-        logs: receipt.logs,
-        strict: false,
-      });
-      const issuedLog = parsedLogs.find((l) => l.eventName === "CardIssued");
-      const rawCardId =
-        issuedLog?.args.cardId ?? (simResult as Hex | undefined);
-      if (!rawCardId) {
-        throw new GatewayHttpError(
-          500,
-          "CardIssued event missing from transaction receipt.",
-        );
-      }
-
-      const cardId = rawCardId.toLowerCase() as Hex;
-      const onChainCard = await publicClient.readContract({
-        address: config.cardVaultAddress,
-        abi: cardVaultAbi,
-        functionName: "getCard",
-        args: [cardId],
-      });
-
-      const createdAtDate = issuedLog?.args.createdAt
-        ? new Date(Number(issuedLog.args.createdAt) * 1000)
-        : new Date();
-      const expiresAtDate =
-        onChainCard.expiresAt > 0n
-          ? new Date(Number(onChainCard.expiresAt) * 1000)
+      const txHashLower = txHash.toLowerCase();
+      const explorerUrl = getExplorerTxUrl(config.chainId, txHashLower);
+      const predictedCardId =
+        typeof simResult === "string"
+          ? (simResult.toLowerCase() as Hex)
           : null;
 
-      const [cardRow] = await db
-        .insert(virtualCards)
-        .values({
+      if (asyncMode) {
+        await recordPendingRelayTx({
+          db,
           chainId: config.chainId,
-          cardId,
+          txHash: txHashLower as Hex,
           ownerAddress: owner,
-          signerAddress: signer,
-          tokenAddress: token,
-          cardType: params.cardType,
-          label: params.label,
-          last4: cardId.slice(-4).toUpperCase(),
-          maxPerTxBaseUnits: onChainCard.maxPerTx.toString(),
-          dailyLimitBaseUnits: onChainCard.dailyLimit.toString(),
-          totalLimitBaseUnits: onChainCard.totalLimit.toString(),
-          spentTodayBaseUnits: onChainCard.spentToday.toString(),
-          lastSpendDay: Number(onChainCard.lastSpendDay),
-          totalSpentBaseUnits: onChainCard.totalSpent.toString(),
-          spendNonce: Number(onChainCard.spendNonce),
-          allowlistEnabled: onChainCard.allowlistEnabled,
-          allowlistHandles,
-          allowlistHashes: initialAllowlistHashes,
-          frozen: onChainCard.frozen,
-          revoked: onChainCard.revoked,
-          expiresAt: expiresAtDate,
-          createdAt: createdAtDate,
-          updatedAt: new Date(),
-        })
-        .onConflictDoUpdate({
-          target: [virtualCards.chainId, virtualCards.cardId],
-          set: {
+          action: "ISSUE_CARD",
+          targetId: predictedCardId,
+          metadataJson: {
+            predictedCardId,
+            signer,
+            token,
+            cardType: params.cardType,
             label: params.label,
             allowlistHandles,
-            allowlistHashes: initialAllowlistHashes,
-            updatedAt: new Date(),
+            initialAllowlistHashes,
           },
-        })
-        .returning();
+        });
 
-      const txHashLower = txHash.toLowerCase();
+        return NextResponse.json({
+          status: "PENDING",
+          txHash: txHashLower,
+          explorerUrl,
+          cardId: predictedCardId,
+        });
+      }
+
+      const cardRow = await commitIssueCardFromReceipt({
+        db,
+        config,
+        publicClient,
+        owner,
+        receipt,
+        predictedCardId,
+        label: params.label,
+        allowlistHandles,
+        initialAllowlistHashes,
+      });
+
       return NextResponse.json({
+        status: "CONFIRMED",
         txHash: txHashLower,
-        explorerUrl: getExplorerTxUrl(config.chainId, txHashLower),
+        explorerUrl,
         card: mapVirtualCardRow(cardRow),
       });
     }
 
     if (parsed.action === "SET_FROZEN") {
       const cardId = parsed.cardId.toLowerCase() as Hex;
-      const [existing] = await db
-        .select()
-        .from(virtualCards)
-        .where(
-          and(
-            eq(virtualCards.chainId, config.chainId),
-            eq(virtualCards.cardId, cardId),
-          ),
-        );
 
       const { txHash } = await simulateAndSubmitRelayerTx({
+        broadcastOnly: asyncMode,
         config,
         publicClient,
         address: config.cardVaultAddress,
@@ -214,35 +191,47 @@ export async function POST(req: Request) {
         ],
       });
 
-      const card = await syncCardFromOnChain({
+      const txHashLower = txHash.toLowerCase();
+      const explorerUrl = getExplorerTxUrl(config.chainId, txHashLower);
+
+      if (asyncMode) {
+        await recordPendingRelayTx({
+          db,
+          chainId: config.chainId,
+          txHash: txHashLower as Hex,
+          ownerAddress: owner,
+          action: "SET_FROZEN",
+          targetId: cardId,
+          metadataJson: { cardId, frozen: parsed.frozen },
+        });
+        return NextResponse.json({
+          status: "PENDING",
+          txHash: txHashLower,
+          explorerUrl,
+          cardId,
+        });
+      }
+
+      const cardRow = await commitCardRowFromOnChain({
         db,
         config,
         publicClient,
         cardId,
-        existing,
       });
 
-      const txHashLower = txHash.toLowerCase();
       return NextResponse.json({
+        status: "CONFIRMED",
         txHash: txHashLower,
-        explorerUrl: getExplorerTxUrl(config.chainId, txHashLower),
-        card,
+        explorerUrl,
+        card: mapVirtualCardRow(cardRow),
       });
     }
 
     if (parsed.action === "REVOKE_CARD") {
       const cardId = parsed.cardId.toLowerCase() as Hex;
-      const [existing] = await db
-        .select()
-        .from(virtualCards)
-        .where(
-          and(
-            eq(virtualCards.chainId, config.chainId),
-            eq(virtualCards.cardId, cardId),
-          ),
-        );
 
       const { txHash } = await simulateAndSubmitRelayerTx({
+        broadcastOnly: asyncMode,
         config,
         publicClient,
         address: config.cardVaultAddress,
@@ -251,19 +240,39 @@ export async function POST(req: Request) {
         args: [owner, cardId, BigInt(parsed.deadline), parsed.signature as Hex],
       });
 
-      const card = await syncCardFromOnChain({
+      const txHashLower = txHash.toLowerCase();
+      const explorerUrl = getExplorerTxUrl(config.chainId, txHashLower);
+
+      if (asyncMode) {
+        await recordPendingRelayTx({
+          db,
+          chainId: config.chainId,
+          txHash: txHashLower as Hex,
+          ownerAddress: owner,
+          action: "REVOKE_CARD",
+          targetId: cardId,
+          metadataJson: { cardId },
+        });
+        return NextResponse.json({
+          status: "PENDING",
+          txHash: txHashLower,
+          explorerUrl,
+          cardId,
+        });
+      }
+
+      const cardRow = await commitCardRowFromOnChain({
         db,
         config,
         publicClient,
         cardId,
-        existing,
       });
 
-      const txHashLower = txHash.toLowerCase();
       return NextResponse.json({
+        status: "CONFIRMED",
         txHash: txHashLower,
-        explorerUrl: getExplorerTxUrl(config.chainId, txHashLower),
-        card,
+        explorerUrl,
+        card: mapVirtualCardRow(cardRow),
       });
     }
 
@@ -272,6 +281,7 @@ export async function POST(req: Request) {
       const normalizedHashes = parsed.handles.map((h) => h.toLowerCase() as Hex);
 
       const { txHash } = await simulateAndSubmitRelayerTx({
+        broadcastOnly: asyncMode,
         config,
         publicClient,
         address: config.cardVaultAddress,
@@ -287,89 +297,49 @@ export async function POST(req: Request) {
         ],
       });
 
-      const [existing] = await db
-        .select()
-        .from(virtualCards)
-        .where(
-          and(
-            eq(virtualCards.chainId, config.chainId),
-            eq(virtualCards.cardId, cardId),
-          ),
-        );
+      const txHashLower = txHash.toLowerCase();
+      const explorerUrl = getExplorerTxUrl(config.chainId, txHashLower);
 
-      const syncedCard = await syncCardFromOnChain({
+      if (asyncMode) {
+        await recordPendingRelayTx({
+          db,
+          chainId: config.chainId,
+          txHash: txHashLower as Hex,
+          ownerAddress: owner,
+          action: "SET_ALLOWLIST",
+          targetId: cardId,
+          metadataJson: {
+            cardId,
+            handles: normalizedHashes,
+            handleNames: parsed.handleNames ?? [],
+            allowed: parsed.allowed,
+          },
+        });
+        return NextResponse.json({
+          status: "PENDING",
+          txHash: txHashLower,
+          explorerUrl,
+          cardId,
+        });
+      }
+
+      const cardRow = await commitCardRowFromOnChain({
         db,
         config,
         publicClient,
         cardId,
-        existing,
+        allowlistDiff: {
+          handles: normalizedHashes,
+          handleNames: parsed.handleNames,
+          allowed: parsed.allowed,
+        },
       });
 
-      const hashSet = new Set(existing?.allowlistHashes ?? []);
-      for (const h of normalizedHashes) {
-        if (parsed.allowed) hashSet.add(h);
-        else hashSet.delete(h);
-      }
-      const nextHashes = [...hashSet];
-
-      const nameByHash = new Map<string, string>();
-      for (const existingName of existing?.allowlistHandles ?? []) {
-        try {
-          nameByHash.set(
-            computeHandleHash(existingName).toLowerCase(),
-            normalizeHandle(existingName),
-          );
-        } catch {
-          // ignore
-        }
-      }
-      for (const suppliedName of parsed.handleNames ?? []) {
-        const norm = normalizeHandle(suppliedName);
-        nameByHash.set(computeHandleHash(norm).toLowerCase(), norm);
-      }
-
-      if (nextHashes.length > 0) {
-        const merchantRows = await db
-          .select({
-            handleHash: merchants.handleHash,
-            handle: merchants.handle,
-          })
-          .from(merchants)
-          .where(
-            and(
-              eq(merchants.chainId, config.chainId),
-              inArray(merchants.handleHash, nextHashes),
-            ),
-          );
-        for (const m of merchantRows) {
-          nameByHash.set(m.handleHash.toLowerCase(), m.handle);
-        }
-      }
-
-      const nextHandles = nextHashes
-        .map((h) => nameByHash.get(h))
-        .filter((h): h is string => Boolean(h));
-
-      const [updatedRow] = await db
-        .update(virtualCards)
-        .set({
-          allowlistHashes: nextHashes,
-          allowlistHandles: nextHandles,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(virtualCards.chainId, config.chainId),
-            eq(virtualCards.cardId, cardId),
-          ),
-        )
-        .returning();
-
-      const txHashLower = txHash.toLowerCase();
       return NextResponse.json({
+        status: "CONFIRMED",
         txHash: txHashLower,
-        explorerUrl: getExplorerTxUrl(config.chainId, txHashLower),
-        card: updatedRow ? mapVirtualCardRow(updatedRow) : syncedCard,
+        explorerUrl,
+        card: mapVirtualCardRow(cardRow),
       });
     }
 
@@ -382,6 +352,7 @@ export async function POST(req: Request) {
     const amount = BigInt(parsed.amount);
 
     const { txHash, receipt } = await simulateAndSubmitRelayerTx({
+      broadcastOnly: asyncMode,
       config,
       publicClient,
       address: config.cardVaultAddress,
@@ -397,45 +368,39 @@ export async function POST(req: Request) {
       ],
     });
 
-    const parsedLogs = parseEventLogs({
-      abi: cardVaultAbi,
-      logs: receipt.logs,
-      strict: false,
-    });
-    const withdrawLog = parsedLogs.find(
-      (l) => l.eventName === "TreasuryWithdrawn",
-    );
-    const actualAmount = (withdrawLog?.args.amount ?? amount).toString();
     const txHashLower = txHash.toLowerCase();
-    const blockNumber = Number(receipt.blockNumber);
+    const explorerUrl = getExplorerTxUrl(config.chainId, txHashLower);
 
-    const [insertedRow] = await db
-      .insert(ledgerEvents)
-      .values({
+    if (asyncMode) {
+      await recordPendingRelayTx({
+        db,
         chainId: config.chainId,
+        txHash: txHashLower as Hex,
         ownerAddress: owner,
-        tokenAddress: token,
-        direction: "OUT",
-        kind: "TREASURY_WITHDRAW",
-        status: "SETTLED",
-        subtotalBaseUnits: actualAmount,
-        feeBaseUnits: "0",
-        totalBaseUnits: actualAmount,
-        txHash: txHashLower,
-        blockNumber,
-      })
-      .onConflictDoUpdate({
-        target: [
-          ledgerEvents.chainId,
-          ledgerEvents.txHash,
-          ledgerEvents.kind,
-        ],
-        targetWhere: sql`tx_hash IS NOT NULL`,
-        set: {
-          blockNumber,
+        action: "WITHDRAW_TREASURY",
+        targetId: token,
+        metadataJson: {
+          token,
+          to,
+          amount: amount.toString(),
         },
-      })
-      .returning();
+      });
+      return NextResponse.json({
+        status: "PENDING",
+        txHash: txHashLower,
+        explorerUrl,
+      });
+    }
+
+    const entryRow = await commitWithdrawFromReceipt({
+      db,
+      chainId: config.chainId,
+      owner,
+      token,
+      amount,
+      txHash: txHashLower as Hex,
+      receipt,
+    });
 
     const treasury = await getTreasurySummary({
       config,
@@ -444,10 +409,11 @@ export async function POST(req: Request) {
     });
 
     return NextResponse.json({
+      status: "CONFIRMED",
       txHash: txHashLower,
-      explorerUrl: getExplorerTxUrl(config.chainId, txHashLower),
+      explorerUrl,
       treasury,
-      entry: mapLedgerEventRow(insertedRow),
+      entry: mapLedgerEventRow(entryRow),
     });
   } catch (err) {
     return errorToResponse(err);

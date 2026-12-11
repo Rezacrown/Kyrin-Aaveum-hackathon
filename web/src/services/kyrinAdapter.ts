@@ -19,6 +19,7 @@ export interface SimulateAgentAttemptRequest {
   merchantHandle: string;
   amountBaseUnits: string;
   description: string;
+  agentPrivateKey?: string;
 }
 
 /**

@@ -8,6 +8,13 @@
       "when": 1796903902874,
       "tag": "0000_fast_pete_wisdom",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796969855003,
+      "tag": "0001_adorable_pandemic",
+      "breakpoints": true
     }
   ]
 }

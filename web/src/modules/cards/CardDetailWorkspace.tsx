@@ -13,10 +13,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FormField, Input } from "@/components/ui/input";
 import { SkeletonBlock } from "@/components/ui/skeleton";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Switch } from "@/components/ui/switch";
 import { HelpTooltip } from "@/components/ui/tooltip";
+import { TxProgressBanner } from "@/components/ui/tx-progress-banner";
+import { getSessionAgentKey } from "@/integrations/privy/privyBridge";
 import { cn } from "@/lib/cn";
 import { useKyrinStore } from "@/store/useKyrinStore";
 import {
@@ -38,6 +41,8 @@ export function CardDetailWorkspace({ cardId }: { cardId: string }) {
   const hydrated = useKyrinStore((s) => s.hydrated);
   const loading = useKyrinStore((s) => s.loading);
   const pendingAction = useKyrinStore((s) => s.pendingAction);
+  const session = useKyrinStore((s) => s.session);
+  const merchant = useKyrinStore((s) => s.merchant);
   const cards = useKyrinStore((s) => s.cards);
   const moneyFlow = useKyrinStore((s) => s.moneyFlow);
   const toggleCardFrozen = useKyrinStore((s) => s.toggleCardFrozen);
@@ -47,6 +52,7 @@ export function CardDetailWorkspace({ cardId }: { cardId: string }) {
   const [flipped, setFlipped] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [revokeConfirmOpen, setRevokeConfirmOpen] = useState(false);
+  const [agentPrivateKey, setAgentPrivateKey] = useState("");
   const [feedback, setFeedback] = useState<{
     tone: "settled" | "declined";
     title: string;
@@ -102,40 +108,75 @@ export function CardDetailWorkspace({ cardId }: { cardId: string }) {
   };
 
   const handleToggleFreeze = async (checked: boolean) => {
-    await toggleCardFrozen(card.id, checked);
-    setFeedback({
-      tone: "settled",
-      title: checked ? "Card frozen immediately" : "Card unfrozen and active",
-      detail: checked
-        ? "All payment attempts on this card now decline cleanly with CardFrozen."
-        : "Spending rules are active again against your shared Treasury.",
-    });
+    try {
+      await toggleCardFrozen(card.id, checked);
+      setFeedback({
+        tone: "settled",
+        title: checked ? "Card frozen immediately" : "Card unfrozen and active",
+        detail: checked
+          ? "All payment attempts on this card now decline cleanly with CardFrozen."
+          : "Spending rules are active again against your shared Treasury.",
+      });
+    } catch (err) {
+      setFeedback({
+        tone: "declined",
+        title: checked ? "Failed to freeze card" : "Failed to unfreeze card",
+        detail: err instanceof Error ? err.message : "Unable to update card state.",
+      });
+    }
   };
 
   const handleConfirmRevoke = async () => {
-    await revokeCard(card.id);
-    setRevokeConfirmOpen(false);
-    setFeedback({
-      tone: "declined",
-      title: "Card permanently revoked",
-      detail:
-        "Signer authorization has been removed on-chain. Your shared Treasury funds remain untouched.",
-    });
+    try {
+      await revokeCard(card.id);
+      setRevokeConfirmOpen(false);
+      setFeedback({
+        tone: "declined",
+        title: "Card permanently revoked",
+        detail:
+          "Signer authorization has been removed on-chain. Your shared Treasury funds remain untouched.",
+      });
+    } catch (err) {
+      setRevokeConfirmOpen(false);
+      setFeedback({
+        tone: "declined",
+        title: "Failed to revoke card",
+        detail: err instanceof Error ? err.message : "Unable to revoke card.",
+      });
+    }
   };
+
+  const signerMatchesWallet = Boolean(
+    session.ownerAddress &&
+      card.signerAddress.toLowerCase() === session.ownerAddress.toLowerCase(),
+  );
+  const hasCachedSessionKey = Boolean(getSessionAgentKey(card.id));
+  const showAgentKeyInput = isAgent && !signerMatchesWallet && !hasCachedSessionKey;
 
   const handleRunAgentScenario = async (
     scenario: "valid" | "over-cap" | "unlisted"
   ) => {
+    if ((scenario === "valid" || scenario === "over-cap") && !merchant?.handle) {
+      setFeedback({
+        tone: "declined",
+        title: "No registered merchant @handle yet",
+        detail:
+          "Register a merchant @handle under Merchant -> Overview first, or run Test @unknown-api to verify the unlisted-merchant guardrail.",
+      });
+      return;
+    }
+
+    const validHandle = merchant?.handle ?? "unknown-api";
     const payload =
       scenario === "valid"
         ? {
-            merchantHandle: "datafeed",
+            merchantHandle: validHandle,
             amountBaseUnits: "500000",
-            description: "HTTP 402 · Live Market Feed Query",
+            description: `HTTP 402 · Live API payment to @${validHandle}`,
           }
         : scenario === "over-cap"
           ? {
-              merchantHandle: "datafeed",
+              merchantHandle: validHandle,
               amountBaseUnits: "3000000",
               description: "HTTP 402 · Bulk Historical Dump",
             }
@@ -145,18 +186,33 @@ export function CardDetailWorkspace({ cardId }: { cardId: string }) {
               description: "HTTP 402 · Unlisted Endpoint",
             };
 
-    const res = await simulateAgentX402({ cardId: card.id, ...payload });
-    if (res.ok) {
-      setFeedback({
-        tone: "settled",
-        title: `HTTP 402 settled with @${payload.merchantHandle}`,
-        detail: `Deducted ${formatTusd8(res.entry.totalBaseUnits)} tUSD8 from Treasury (0 tQDAY gas).`,
+    try {
+      const res = await simulateAgentX402({
+        cardId: card.id,
+        ...payload,
+        agentPrivateKey: agentPrivateKey.trim() || undefined,
       });
-    } else {
+      if (res.ok) {
+        setFeedback({
+          tone: "settled",
+          title: `HTTP 402 settled with @${payload.merchantHandle}`,
+          detail: `Deducted ${formatTusd8(res.entry.totalBaseUnits)} tUSD8 from Treasury (0 tQDAY gas).`,
+        });
+      } else {
+        setFeedback({
+          tone: "declined",
+          title: `Guardrail Blocked · ${res.errorCode}`,
+          detail: res.reasonHuman,
+        });
+      }
+    } catch (err) {
       setFeedback({
         tone: "declined",
-        title: `Guardrail Blocked · ${res.errorCode}`,
-        detail: res.reasonHuman,
+        title: "HTTP 402 Signing / Settlement Failed",
+        detail:
+          err instanceof Error
+            ? err.message
+            : "Failed to sign or execute HTTP 402 charge.",
       });
     }
   };
@@ -192,7 +248,20 @@ export function CardDetailWorkspace({ cardId }: { cardId: string }) {
         </Button>
       </div>
 
-      {/* Feedback Banner */}
+      {/* Progress / Feedback Banner */}
+      <TxProgressBanner
+        active={
+          pendingAction === `freeze:${card.id}` ||
+          pendingAction === `revoke:${card.id}` ||
+          pendingAction === `x402:${card.id}`
+        }
+        actions={[
+          `freeze:${card.id}`,
+          `revoke:${card.id}`,
+          `x402:${card.id}`,
+          "settleCharge",
+        ]}
+      />
       {feedback && (
         <div
           role="status"
@@ -469,13 +538,32 @@ export function CardDetailWorkspace({ cardId }: { cardId: string }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#5F5841]">
-                    HTTP 402 · Live Guardrail Test Bench
+                    HTTP 402 · Live Guardrail Runner
                   </p>
                   <p className="mt-0.5 text-[13px] text-[#4F5666]">
-                    Simulate an autonomous agent payment intent against this card&apos;s live rules.
+                    Execute a real signed HTTP 402 payment intent against this card&apos;s live on-chain rules.
                   </p>
                 </div>
               </div>
+              {showAgentKeyInput && (
+                <div className="mt-3 rounded-xl border border-[#E5DCC0] bg-white px-3.5 py-2.5">
+                  <FormField
+                    label="Agent Card Signer Key (KYRIN_AGENT_KEY)"
+                    htmlFor="detail-agent-key"
+                    hint={`Required for ${shortenHex(card.signerAddress, 6, 4)} in this tab`}
+                  >
+                    <Input
+                      id="detail-agent-key"
+                      type="password"
+                      mono
+                      value={agentPrivateKey}
+                      onChange={(e) => setAgentPrivateKey(e.target.value)}
+                      placeholder="0x... (64-hex private key held in browser RAM only)"
+                      autoComplete="off"
+                    />
+                  </FormField>
+                </div>
+              )}
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button
                   type="button"
@@ -484,7 +572,9 @@ export function CardDetailWorkspace({ cardId }: { cardId: string }) {
                   disabled={pendingAction === `x402:${card.id}`}
                   onClick={() => void handleRunAgentScenario("valid")}
                 >
-                  Pay 0.50 @datafeed
+                  {merchant?.handle
+                    ? `Pay 0.50 @${merchant.handle}`
+                    : "Pay 0.50 (Register merchant)"}
                 </Button>
                 <Button
                   type="button"

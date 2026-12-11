@@ -163,7 +163,7 @@ export const useKyrinStore = create<KyrinStoreState>((set, get) => ({
       const { treasury, entry } = await kyrinService.depositTreasury(amountBaseUnits);
       set((s) => ({
         treasury,
-        moneyFlow: [entry, ...s.moneyFlow],
+        moneyFlow: [entry, ...s.moneyFlow.filter((m) => m.id !== entry.id)],
         pendingAction: null,
       }));
     } catch (err) {
@@ -181,7 +181,7 @@ export const useKyrinStore = create<KyrinStoreState>((set, get) => ({
       );
       set((s) => ({
         treasury,
-        moneyFlow: [entry, ...s.moneyFlow],
+        moneyFlow: [entry, ...s.moneyFlow.filter((m) => m.id !== entry.id)],
         pendingAction: null,
       }));
     } catch (err) {
@@ -198,7 +198,7 @@ export const useKyrinStore = create<KyrinStoreState>((set, get) => ({
         cacheSessionAgentKey(card.id, clientPrivateKey);
       }
       set((s) => ({
-        cards: [card, ...s.cards],
+        cards: [card, ...s.cards.filter((c) => c.id !== card.id)],
         ephemeralAgentKey: clientPrivateKey
           ? {
               cardId: card.id,

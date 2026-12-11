@@ -9,6 +9,7 @@ import {
   KyrinPlusIcon,
 } from "@/components/icons/KyrinUiIcons";
 import { Button } from "@/components/ui/button";
+import { TxProgressBanner } from "@/components/ui/tx-progress-banner";
 import type { CardStatus, TreasurySummary, VirtualCard } from "@/types/kyrin";
 import { formatTusd8 } from "@/utils/currency";
 import type { DeclinedFeedback } from "../_hooks/useHostedCheckout";
@@ -202,6 +203,7 @@ export function CardSelectorPanel({
       </div>
 
       <div className="mt-7 space-y-2.5 border-t border-[#EAECEE] pt-5">
+        <TxProgressBanner active={paying} actions={["settleCharge"]} />
         <Button
           type="button"
           variant="charcoal"

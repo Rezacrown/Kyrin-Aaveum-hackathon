@@ -1,12 +1,11 @@
 import "server-only";
 
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import {
   BaseError,
   createWalletClient,
   getAddress,
   http,
-  parseEventLogs,
   zeroAddress,
   type Abi,
   type Address,
@@ -25,7 +24,6 @@ import {
   cardVaultAbi,
   decodeKyrinError,
   getChainById,
-  getExplorerTxUrl,
   merchantRegistryAbi,
   quotePlatformFee,
   type CardSpendIntentJson,
@@ -35,6 +33,7 @@ import {
   charges,
   ledgerEvents,
   merchants,
+  relayTxs,
   virtualCards,
   webhookDeliveries,
   type ChargeRow,
@@ -59,7 +58,12 @@ import {
   mapVirtualCardRow,
   mapWebhookRow,
 } from "./queries";
-import { dispatchChargeSettledWebhook } from "./webhooks";
+import {
+  commitCardRowFromOnChain,
+  commitSettlementFromReceipt,
+  reconcileRelayTxRow,
+  recordPendingRelayTx,
+} from "./relayReconciler";
 
 interface CachedRelayerEntry {
   account: PrivateKeyAccount;
@@ -443,11 +447,13 @@ export interface ExecuteChargeSettlementParams {
   quote?: ChargeQuoteJson;
   merchantSignature?: Hex;
   clientIp?: string;
+  asyncMode?: boolean;
 }
 
 export type ExecuteChargeSettlementResult =
   | {
       ok: true;
+      pending?: false;
       idempotent: boolean;
       txHash: Hex;
       charge: Charge;
@@ -455,6 +461,12 @@ export type ExecuteChargeSettlementResult =
       treasury: TreasurySummary;
       entry: MoneyFlowEntry;
       webhook?: WebhookDelivery;
+    }
+  | {
+      ok: true;
+      pending: true;
+      idempotent: boolean;
+      txHash: Hex;
     }
   | {
       ok: false;
@@ -736,13 +748,52 @@ export async function executeChargeSettlement(
     return buildIdempotentResponse(chargeRow, chargeRow.txHash as Hex);
   }
 
+  // 1b. Pending relay_txs dedup: avoid broadcasting a second tx while the first is in mempool.
+  const [pendingRelay] = await db
+    .select()
+    .from(relayTxs)
+    .where(
+      and(
+        eq(relayTxs.chainId, config.chainId),
+        eq(relayTxs.action, "SETTLE_CHARGE"),
+        eq(relayTxs.targetId, chargeId),
+        eq(relayTxs.status, "PENDING"),
+      ),
+    )
+    .orderBy(desc(relayTxs.createdAt))
+    .limit(1);
+
+  if (pendingRelay) {
+    const reconciled = await reconcileRelayTxRow({
+      db,
+      config,
+      publicClient,
+      row: pendingRelay,
+    });
+    if (reconciled.status === "PENDING") {
+      if (params.asyncMode) {
+        return {
+          ok: true,
+          pending: true,
+          idempotent: true,
+          txHash: reconciled.txHash as Hex,
+        };
+      }
+    } else if (reconciled.status === "SUCCESS" && reconciled.chargeRow) {
+      return buildIdempotentResponse(
+        reconciled.chargeRow,
+        reconciled.txHash as Hex,
+      );
+    }
+  }
+
   enforceRelayerRateLimits(
     params.clientIp ?? "internal",
     cardOwnerAddress !== zeroAddress ? cardOwnerAddress : cardId,
     config,
   );
 
-  const { account, walletClient } = getRelayerSigner(config);
+  const { account } = getRelayerSigner(config);
 
   const quoteTuple = {
     chargeId: quote.chargeId as Hex,
@@ -856,12 +907,13 @@ export async function executeChargeSettlement(
   }
 
   // 3. Simulation succeeded: broadcast through the hardened relayer path
-  // (serialized queue, fresh nonce, gas bump, multi-hash confirmation).
+  // (serialized queue, fresh nonce, gas bump / broadcastOnly async mode).
   void simGas;
   let txHash: Hex;
   let receipt: TransactionReceipt;
   try {
     const submitted = await simulateAndSubmitRelayerTx({
+      broadcastOnly: Boolean(params.asyncMode),
       config,
       publicClient,
       address: config.cardVaultAddress,
@@ -890,218 +942,57 @@ export async function executeChargeSettlement(
   }
 
   const txHashLower = txHash.toLowerCase() as Hex;
-  const blockNumber = Number(receipt.blockNumber);
 
-  // Parse ChargeSettled event for exact settled amount & fee
-  const parsedLogs = parseEventLogs({
-    abi: cardVaultAbi,
-    logs: receipt.logs,
-    strict: false,
+  if (params.asyncMode) {
+    await recordPendingRelayTx({
+      db,
+      chainId: config.chainId,
+      txHash: txHashLower,
+      ownerAddress: cardOwnerAddress !== zeroAddress ? cardOwnerAddress : account.address,
+      action: "SETTLE_CHARGE",
+      targetId: chargeId,
+      metadataJson: {
+        chargeId,
+        cardId,
+        quote,
+        merchantSignature: merchantSig,
+        handleHashLower,
+      },
+    });
+    return {
+      ok: true,
+      pending: true,
+      idempotent: false,
+      txHash: txHashLower,
+    };
+  }
+
+  const committed = await commitSettlementFromReceipt({
+    db,
+    config,
+    publicClient,
+    chargeId,
+    cardId,
+    quote,
+    merchantSignature: merchantSig,
+    txHash: txHashLower,
+    receipt,
   });
-  const settledLog = parsedLogs.find((l) => l.eventName === "ChargeSettled");
-
-  const [onChainCard, onChainReceipt] = await Promise.all([
-    publicClient.readContract({
-      address: config.cardVaultAddress,
-      abi: cardVaultAbi,
-      functionName: "getCard",
-      args: [cardId],
-    }),
-    publicClient.readContract({
-      address: config.cardVaultAddress,
-      abi: cardVaultAbi,
-      functionName: "getSettlementReceipt",
-      args: [chargeId],
-    }),
-  ]);
-
-  const actualOwner = getAddress(onChainCard.owner);
-  const actualCardType: CardType =
-    Number(onChainCard.cardType) === 0 ? "HUMAN" : "AGENT";
-  const actualAmount = settledLog?.args.amount ?? onChainReceipt.amount;
-  const actualFee = settledLog?.args.fee ?? onChainReceipt.fee;
-  const actualTotal = actualAmount + actualFee;
-  const settledAtDate =
-    onChainReceipt.settledAt > 0n
-      ? new Date(Number(onChainReceipt.settledAt) * 1000)
-      : new Date();
 
   const treasury = await getTreasurySummary({
     config,
     publicClient,
-    ownerAddress: actualOwner,
+    ownerAddress: committed.actualOwner,
   });
 
-  // 4. Atomic PostgreSQL write-through
-  const { updatedChargeRow, updatedCardRow, insertedLedgerRow } =
-    await db.transaction(async (tx) => {
-      let nextChargeRow: ChargeRow;
-      if (chargeRow) {
-        const [updated] = await tx
-          .update(charges)
-          .set({
-            status: "SETTLED",
-            payerOwnerAddress: actualOwner,
-            cardId,
-            cardType: actualCardType,
-            txHash: txHashLower,
-            settledAt: settledAtDate,
-          })
-          .where(eq(charges.chargeId, chargeId))
-          .returning();
-        nextChargeRow = updated;
-      } else {
-        const [inserted] = await tx
-          .insert(charges)
-          .values({
-            chargeId,
-            chainId: config.chainId,
-            merchantHandleHash: handleHashLower,
-            tokenAddress: getAddress(quote.token),
-            tokenSymbol: "tUSD8",
-            subtotalBaseUnits: actualAmount.toString(),
-            feeBaseUnits: actualFee.toString(),
-            totalBaseUnits: actualTotal.toString(),
-            feeBps: treasury.feeBps,
-            description: "Direct ChargeQuote Settlement",
-            status: "SETTLED",
-            quoteJson: quote,
-            merchantSignature: merchantSig,
-            payerOwnerAddress: actualOwner,
-            cardId,
-            cardType: actualCardType,
-            txHash: txHashLower,
-            expiresAt: new Date(Number(quote.expiresAt) * 1000),
-            settledAt: settledAtDate,
-          })
-          .onConflictDoUpdate({
-            target: [charges.chargeId],
-            set: {
-              status: "SETTLED",
-              payerOwnerAddress: actualOwner,
-              cardId,
-              cardType: actualCardType,
-              txHash: txHashLower,
-              settledAt: settledAtDate,
-            },
-          })
-          .returning();
-        nextChargeRow = inserted;
-      }
-
-      const [nextCardRow] = await tx
-        .insert(virtualCards)
-        .values({
-          chainId: config.chainId,
-          cardId,
-          ownerAddress: actualOwner,
-          signerAddress: getAddress(onChainCard.signer),
-          tokenAddress: getAddress(onChainCard.token),
-          cardType: actualCardType,
-          label:
-            cardRow?.label ??
-            `${actualCardType === "HUMAN" ? "Human" : "Agent"} Card ${cardId.slice(-4).toUpperCase()}`,
-          last4: cardId.slice(-4).toUpperCase(),
-          maxPerTxBaseUnits: onChainCard.maxPerTx.toString(),
-          dailyLimitBaseUnits: onChainCard.dailyLimit.toString(),
-          totalLimitBaseUnits: onChainCard.totalLimit.toString(),
-          spentTodayBaseUnits: onChainCard.spentToday.toString(),
-          lastSpendDay: Number(onChainCard.lastSpendDay),
-          totalSpentBaseUnits: onChainCard.totalSpent.toString(),
-          spendNonce: Number(onChainCard.spendNonce),
-          allowlistEnabled: onChainCard.allowlistEnabled,
-          allowlistHandles: cardRow?.allowlistHandles ?? [],
-          allowlistHashes: cardRow?.allowlistHashes ?? [],
-          frozen: onChainCard.frozen,
-          revoked: onChainCard.revoked,
-          expiresAt:
-            onChainCard.expiresAt > 0n
-              ? new Date(Number(onChainCard.expiresAt) * 1000)
-              : null,
-          updatedAt: new Date(),
-        })
-        .onConflictDoUpdate({
-          target: [virtualCards.chainId, virtualCards.cardId],
-          set: {
-            spentTodayBaseUnits: onChainCard.spentToday.toString(),
-            lastSpendDay: Number(onChainCard.lastSpendDay),
-            totalSpentBaseUnits: onChainCard.totalSpent.toString(),
-            spendNonce: Number(onChainCard.spendNonce),
-            frozen: onChainCard.frozen,
-            revoked: onChainCard.revoked,
-            allowlistEnabled: onChainCard.allowlistEnabled,
-            updatedAt: new Date(),
-          },
-        })
-        .returning();
-
-      const [nextLedgerRow] = await tx
-        .insert(ledgerEvents)
-        .values({
-          chainId: config.chainId,
-          ownerAddress: actualOwner,
-          tokenAddress: getAddress(quote.token),
-          direction: "OUT",
-          kind: "CHARGE_SETTLED",
-          status: "SETTLED",
-          cardId,
-          cardType: actualCardType,
-          merchantHandle: merchantRow?.handle ?? null,
-          chargeId,
-          subtotalBaseUnits: actualAmount.toString(),
-          feeBaseUnits: actualFee.toString(),
-          totalBaseUnits: actualTotal.toString(),
-          txHash: txHashLower,
-          blockNumber,
-        })
-        .onConflictDoUpdate({
-          target: [
-            ledgerEvents.chainId,
-            ledgerEvents.txHash,
-            ledgerEvents.kind,
-          ],
-          targetWhere: sql`tx_hash IS NOT NULL`,
-          set: {
-            blockNumber,
-          },
-        })
-        .returning();
-
-      return {
-        updatedChargeRow: nextChargeRow,
-        updatedCardRow: nextCardRow,
-        insertedLedgerRow: nextLedgerRow,
-      };
-    });
-
-  // 5. Dispatch merchant webhook if configured
-  const explorerUrl = getExplorerTxUrl(config.chainId, txHashLower);
-  const webhook = merchantRow?.webhookUrl
-    ? await dispatchChargeSettledWebhook(db, {
-        chainId: config.chainId,
-        chargeId,
-        merchantHandle: merchantRow.handle,
-        merchantHandleHash: merchantRow.handleHash,
-        webhookUrl: merchantRow.webhookUrl,
-        webhookSecret: merchantRow.webhookSecret,
-        cardType: actualCardType,
-        subtotalBaseUnits: actualAmount.toString(),
-        feeBaseUnits: actualFee.toString(),
-        totalBaseUnits: actualTotal.toString(),
-        txHash: txHashLower,
-        explorerUrl,
-        settledAt: settledAtDate.toISOString(),
-      })
-    : undefined;
-
-  const mappedCard = mapVirtualCardRow(updatedCardRow);
-  const mappedCharge = mapChargeRow(updatedChargeRow, {
-    merchantHandle: merchantRow?.handle ?? "merchant",
+  const mappedCard = mapVirtualCardRow(committed.cardRow);
+  const mappedCharge = mapChargeRow(committed.chargeRow, {
+    merchantHandle: committed.merchantRow?.handle ?? "merchant",
     merchantPayoutAddress:
-      merchantRow?.payoutAddress ?? getAddress(quote.payoutAddress),
+      committed.merchantRow?.payoutAddress ?? getAddress(quote.payoutAddress),
     cardLabel: mappedCard.label,
   });
-  const mappedEntry = mapLedgerEventRow(insertedLedgerRow, mappedCard.label);
+  const mappedEntry = mapLedgerEventRow(committed.ledgerRow, mappedCard.label);
 
   return {
     ok: true,
@@ -1111,7 +1002,7 @@ export async function executeChargeSettlement(
     card: mappedCard,
     treasury,
     entry: mappedEntry,
-    webhook,
+    webhook: committed.webhook,
   };
 }
 
@@ -1122,66 +1013,13 @@ export async function syncCardFromOnChain(params: {
   cardId: Hex;
   existing?: VirtualCardRow;
 }): Promise<VirtualCard> {
-  const onChain = await params.publicClient.readContract({
-    address: params.config.cardVaultAddress,
-    abi: cardVaultAbi,
-    functionName: "getCard",
-    args: [params.cardId],
+  void params.existing;
+  const row = await commitCardRowFromOnChain({
+    db: params.db,
+    config: params.config,
+    publicClient: params.publicClient,
+    cardId: params.cardId,
   });
-
-  if (onChain.owner === zeroAddress) {
-    throw new GatewayHttpError(404, "Virtual card not found on-chain.");
-  }
-
-  const cardIdLower = params.cardId.toLowerCase();
-  const cardType: CardType = Number(onChain.cardType) === 0 ? "HUMAN" : "AGENT";
-
-  const [row] = await params.db
-    .insert(virtualCards)
-    .values({
-      chainId: params.config.chainId,
-      cardId: cardIdLower,
-      ownerAddress: getAddress(onChain.owner),
-      signerAddress: getAddress(onChain.signer),
-      tokenAddress: getAddress(onChain.token),
-      cardType,
-      label:
-        params.existing?.label ??
-        `${cardType === "HUMAN" ? "Human" : "Agent"} Card ${cardIdLower.slice(-4).toUpperCase()}`,
-      last4: cardIdLower.slice(-4).toUpperCase(),
-      maxPerTxBaseUnits: onChain.maxPerTx.toString(),
-      dailyLimitBaseUnits: onChain.dailyLimit.toString(),
-      totalLimitBaseUnits: onChain.totalLimit.toString(),
-      spentTodayBaseUnits: onChain.spentToday.toString(),
-      lastSpendDay: Number(onChain.lastSpendDay),
-      totalSpentBaseUnits: onChain.totalSpent.toString(),
-      spendNonce: Number(onChain.spendNonce),
-      allowlistEnabled: onChain.allowlistEnabled,
-      allowlistHandles: params.existing?.allowlistHandles ?? [],
-      allowlistHashes: params.existing?.allowlistHashes ?? [],
-      frozen: onChain.frozen,
-      revoked: onChain.revoked,
-      expiresAt:
-        onChain.expiresAt > 0n
-          ? new Date(Number(onChain.expiresAt) * 1000)
-          : null,
-      updatedAt: new Date(),
-    })
-    .onConflictDoUpdate({
-      target: [virtualCards.chainId, virtualCards.cardId],
-      set: {
-        spentTodayBaseUnits: onChain.spentToday.toString(),
-        lastSpendDay: Number(onChain.lastSpendDay),
-        totalSpentBaseUnits: onChain.totalSpent.toString(),
-        spendNonce: Number(onChain.spendNonce),
-        frozen: onChain.frozen,
-        revoked: onChain.revoked,
-        allowlistEnabled: onChain.allowlistEnabled,
-        updatedAt: new Date(),
-      },
-    })
-    .returning();
-
   return mapVirtualCardRow(row);
 }
 

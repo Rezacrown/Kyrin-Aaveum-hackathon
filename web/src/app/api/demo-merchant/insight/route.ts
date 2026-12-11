@@ -268,6 +268,21 @@ export async function GET(req: Request) {
       );
     }
 
+    if (result.pending) {
+      return NextResponse.json(
+        {
+          ok: true,
+          status: "PENDING",
+          txHash: result.txHash,
+          explorerUrl: getExplorerTxUrl(config.chainId, result.txHash),
+        },
+        {
+          status: 202,
+          headers: { "Cache-Control": "no-store" },
+        },
+      );
+    }
+
     const explorerUrl = getExplorerTxUrl(config.chainId, result.txHash);
     const paymentResponse: PaymentResponsePayload = {
       version: "2",

@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { HelpTooltip } from "@/components/ui/tooltip";
+import { TxProgressBanner } from "@/components/ui/tx-progress-banner";
 import { cn } from "@/lib/cn";
 import type { CardType, VirtualCard } from "@/types/kyrin";
 import { normalizeHandle, parseTusd8, shortenHex } from "@/utils/currency";
@@ -177,8 +178,8 @@ function createInitialForm(cardType: CardType): IssueCardFormInput {
       dailyLimit: "10.00",
       totalLimit: "50.00",
       expiryDays: "30",
-      allowlistEnabled: true,
-      merchantAllowlistRaw: "acmesaas, datafeed",
+      allowlistEnabled: false,
+      merchantAllowlistRaw: "",
     };
   }
   return {
@@ -191,7 +192,7 @@ function createInitialForm(cardType: CardType): IssueCardFormInput {
     totalLimit: "500.00",
     expiryDays: "30",
     allowlistEnabled: false,
-    merchantAllowlistRaw: "acmesaas, datafeed",
+    merchantAllowlistRaw: "",
   };
 }
 
@@ -291,7 +292,7 @@ export function IssueCardModal({
 
   const previewCard: VirtualCard = useMemo(() => {
     const signer =
-      form.cardType === "AGENT"
+      form.signerMode === "GENERATE_AGENT"
         ? "0x881400000000000000000000000000000000NEW1"
         : form.signerMode === "CUSTOM" && form.customSignerAddress.length >= 4
           ? form.customSignerAddress
@@ -301,7 +302,10 @@ export function IssueCardModal({
       label: form.label.trim() || "Untitled Card",
       cardType: form.cardType,
       signerAddress: signer,
-      last4: form.cardType === "AGENT" ? "NEW1" : signer.slice(-4).toUpperCase(),
+      last4:
+        form.signerMode === "GENERATE_AGENT"
+          ? "NEW1"
+          : signer.slice(-4).toUpperCase(),
       maxPerTxBaseUnits: safeBaseUnits(form.maxPerTx),
       dailyLimitBaseUnits: safeBaseUnits(form.dailyLimit),
       totalLimitBaseUnits: safeBaseUnits(form.totalLimit),
@@ -396,15 +400,94 @@ export function IssueCardModal({
             </FormField>
 
             {form.cardType === "AGENT" ? (
-              <div className="rounded-xl border border-[#EFE9D2] bg-[#FFFCEB]/80 px-4 py-3.5 text-[12.5px] leading-[1.55] text-[#4F5666]">
-                <strong className="font-medium text-[#111318]">
-                  Browser-Generated Agent Key:
-                </strong>{" "}
-                A dedicated{" "}
-                <code className="font-mono text-[11.5px] text-[#111318]">
-                  KYRIN_AGENT_KEY
-                </code>{" "}
-                is generated locally in your browser on the final step. It holds 0 tUSD8 and 0 tQDAY.
+              <div className="space-y-2.5">
+                <div className="inline-flex items-center gap-1.5">
+                  <span className="text-[13px] font-medium text-[#111318]">
+                    Agent Authorized Signer
+                  </span>
+                  <HelpTooltip
+                    title="Who signs HTTP 402 intents for this card"
+                    content="Generate a dedicated KYRIN_AGENT_KEY for headless scripts, or bind this Agent Card directly to your Privy wallet to sign in any browser session without pasting a key."
+                  />
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, signerMode: "GENERATE_AGENT" })}
+                    className={cn(
+                      "cursor-pointer rounded-xl border px-3 py-2.5 text-left transition-colors",
+                      form.signerMode === "GENERATE_AGENT"
+                        ? "border-[#181B22] bg-[#FFFCEB] text-[#111318] ring-1 ring-[#181B22]"
+                        : "border-[#E5E7EB] bg-white text-[#4F5666] hover:bg-[#FAFAFA]"
+                    )}
+                  >
+                    <span className="block text-[12.5px] font-medium text-[#111318]">
+                      Generate Agent Key
+                    </span>
+                    <span className="mt-0.5 block font-mono text-[10.5px] text-[#6B7280]">
+                      KYRIN_AGENT_KEY
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, signerMode: "OWNER" })}
+                    className={cn(
+                      "cursor-pointer rounded-xl border px-3 py-2.5 text-left transition-colors",
+                      form.signerMode === "OWNER"
+                        ? "border-[#181B22] bg-[#FAFAFA] text-[#111318] ring-1 ring-[#181B22]"
+                        : "border-[#E5E7EB] bg-white text-[#4F5666] hover:bg-[#FAFAFA]"
+                    )}
+                  >
+                    <span className="block text-[12.5px] font-medium text-[#111318]">
+                      My Privy Wallet
+                    </span>
+                    <span className="mt-0.5 block font-mono text-[10.5px] text-[#6B7280]">
+                      {shortenHex(ownerAddress, 6, 4)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, signerMode: "CUSTOM" })}
+                    className={cn(
+                      "cursor-pointer rounded-xl border px-3 py-2.5 text-left transition-colors",
+                      form.signerMode === "CUSTOM"
+                        ? "border-[#181B22] bg-[#FAFAFA] text-[#111318] ring-1 ring-[#181B22]"
+                        : "border-[#E5E7EB] bg-white text-[#4F5666] hover:bg-[#FAFAFA]"
+                    )}
+                  >
+                    <span className="block text-[12.5px] font-medium text-[#111318]">
+                      Custom Bot 0x
+                    </span>
+                    <span className="mt-0.5 block font-mono text-[10.5px] text-[#6B7280]">
+                      Existing signer key
+                    </span>
+                  </button>
+                </div>
+                {form.signerMode === "GENERATE_AGENT" && (
+                  <p className="rounded-xl border border-[#EFE9D2] bg-[#FFFCEB]/80 px-3.5 py-2.5 text-[12px] leading-[1.5] text-[#4F5666]">
+                    Generates a dedicated <code className="font-mono text-[#111318]">KYRIN_AGENT_KEY</code> locally on issuance. It holds 0 tUSD8 and 0 tQDAY; save the key if you reload the browser or run CLI scripts.
+                  </p>
+                )}
+                {form.signerMode === "CUSTOM" && (
+                  <FormField
+                    label="Agent / Bot 0x Signer Address"
+                    htmlFor="custom-signer"
+                    tooltip="CardVault verifies EIP-712 CardSpendIntent signatures from this address."
+                    error={errors.customSignerAddress}
+                  >
+                    <Input
+                      id="custom-signer"
+                      mono
+                      value={form.customSignerAddress}
+                      onChange={(e) =>
+                        setForm({ ...form, customSignerAddress: e.target.value })
+                      }
+                      placeholder="0x..."
+                      className="h-11"
+                      hasError={Boolean(errors.customSignerAddress)}
+                    />
+                  </FormField>
+                )}
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -652,7 +735,7 @@ export function IssueCardModal({
                         return next;
                       });
                     }}
-                    placeholder="@acmesaas"
+                    placeholder="@rezacrown"
                     hasError={Boolean(errors.merchantAllowlistRaw)}
                   />
                 )}
@@ -730,6 +813,8 @@ export function IssueCardModal({
             </div>
           </div>
         )}
+
+        <TxProgressBanner active={busy} actions={["issueCard"]} />
 
         {submitError && (
           <p
