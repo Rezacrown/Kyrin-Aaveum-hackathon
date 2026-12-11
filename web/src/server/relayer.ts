@@ -309,11 +309,21 @@ export async function simulateAndSubmitRelayerTx<
     const gasWithBuffer = estimatedGas
       ? (estimatedGas * 125n) / 100n
       : undefined;
-    const baseGasPrice = isLocal
+    const pendingCount = isLocal
+      ? nonce
+      : await params.publicClient
+          .getTransactionCount({ address: account.address, blockTag: "pending" })
+          .catch(() => nonce);
+    const stuckAtNonce = pendingCount > nonce;
+    const floorGasPrice = isLocal
       ? rpcGasPrice
       : (rpcGasPrice * 13n) / 10n > 1_300_000_000n
         ? (rpcGasPrice * 13n) / 10n
         : 1_300_000_000n;
+    // A stuck pending tx at this nonce needs a >=10% bump to be replaced.
+    const baseGasPrice = stuckAtNonce
+      ? (floorGasPrice * 20n) / 10n
+      : floorGasPrice;
 
     const sendWithGasPrice = async (gasPrice: bigint): Promise<Hex> => {
       try {
@@ -355,32 +365,51 @@ export async function simulateAndSubmitRelayerTx<
     let txHash = await sendWithGasPrice(baseGasPrice);
     let receipt: TransactionReceipt;
 
-    try {
+    if (isLocal) {
       receipt = await params.publicClient.waitForTransactionReceipt({
         hash: txHash,
-        pollingInterval: isLocal ? 250 : 1_500,
-        timeout: isLocal ? 20_000 : 25_000,
+        pollingInterval: 250,
+        timeout: 20_000,
       });
-    } catch (firstWaitErr) {
-      if (isLocal) {
-        throw firstWaitErr;
+    } else {
+      // Testnet RPC is flaky: watch every hash we broadcast for this nonce
+      // (original + one gas-bumped replacement) at 1s cadence, bump once after
+      // 10s, and give up only after 75s.
+      const hashes: Hex[] = [txHash];
+      const started = Date.now();
+      let bumped = false;
+      let found: TransactionReceipt | null = null;
+      while (!found && Date.now() - started < 75_000) {
+        await new Promise((r) => setTimeout(r, 1_000));
+        const results = await Promise.all(
+          hashes.map((h) =>
+            params.publicClient
+              .getTransactionReceipt({ hash: h })
+              .catch(() => null),
+          ),
+        );
+        found = results.find((r): r is TransactionReceipt => !!r) ?? null;
+        if (found) break;
+        if (!bumped && Date.now() - started > 10_000) {
+          bumped = true;
+          try {
+            const h = await sendWithGasPrice((baseGasPrice * 16n) / 10n);
+            hashes.push(h);
+            txHash = h;
+          } catch {
+            // nonce already consumed or underpriced: keep watching existing hashes
+          }
+        }
       }
-      // Re-submit same nonce with bumped gasPrice (1.6x) in case RPC node dropped the pending tx
-      const bumpedGasPrice = (baseGasPrice * 16n) / 10n;
-      try {
-        txHash = await sendWithGasPrice(bumpedGasPrice);
-        receipt = await params.publicClient.waitForTransactionReceipt({
-          hash: txHash,
-          pollingInterval: 1_500,
-          timeout: 25_000,
-        });
-      } catch {
+      if (!found) {
         throw new GatewayHttpError(
           504,
-          `Transaction ${txHash.slice(0, 14)}... was not confirmed in time by the testnet RPC. Please retry.`,
-          { code: "RelayerConfirmationTimeout", extra: { txHash } },
+          `Transaction ${hashes[0].slice(0, 14)}... is still pending on the testnet. It may still confirm shortly; refresh before retrying.`,
+          { code: "RelayerConfirmationTimeout", extra: { txHash: hashes[0] } },
         );
       }
+      receipt = found;
+      txHash = found.transactionHash;
     }
 
     if (receipt.status !== "success") {
