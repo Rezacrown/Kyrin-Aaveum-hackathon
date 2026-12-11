@@ -65,7 +65,7 @@ export function HeroSection() {
             className="mt-5 max-w-[540px] text-[16px] leading-[1.6] tracking-[-0.01em] text-[#4F5666] sm:text-[17px]"
           >
             <span className="font-medium text-[#111318]">
-              Programmable virtual cards and merchant settlement on QDay.
+              Stablecoin virtual cards for teams and AI agents on QDay Aevum.
             </span>{" "}
             Pool tUSD8 in one non-custodial Treasury, enforce spending rules
             on-chain, and settle human checkout or HTTP 402 agent requests with

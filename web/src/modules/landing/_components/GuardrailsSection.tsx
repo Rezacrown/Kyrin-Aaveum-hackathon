@@ -15,10 +15,10 @@ export function GuardrailsSection() {
   const isDeclined = cardFrozen || isOverCap;
 
   const verdictReason = cardFrozen
-    ? "CardFrozen — Card is paused on-chain. Treasury untouched."
+    ? "CardFrozen: Card is paused on-chain. Treasury untouched."
     : isOverCap
-      ? "MaxPerTxExceeded — 2.50 tUSD8 exceeds 1.00 tUSD8 per-call limit."
-      : "Settled — Within per-tx cap (1.00) and daily cap (5.00).";
+      ? "MaxPerTxExceeded: 2.50 tUSD8 exceeds 1.00 tUSD8 per-call limit."
+      : "Settled: Within per-tx cap (1.00) and daily cap (5.00).";
 
   useEffect(() => {
     const el = verdictRef.current;

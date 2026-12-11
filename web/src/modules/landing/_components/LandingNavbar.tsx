@@ -54,7 +54,13 @@ export function LandingNavbar() {
 
         <div className="flex items-center gap-2">
           <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
-            <Link href="/docs">Docs</Link>
+            <a
+              href="https://github.com/Rezacrown/Kyrin-Aaveum-hackathon#readme"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Docs
+            </a>
           </Button>
           <Button asChild variant="charcoal" size="sm" className="px-4">
             <Link href="/overview">Open App</Link>

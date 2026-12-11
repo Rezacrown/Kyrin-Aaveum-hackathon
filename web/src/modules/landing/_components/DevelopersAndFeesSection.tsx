@@ -130,7 +130,7 @@ export function DevelopersAndFeesSection() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between border-b border-[#EAECEE] pb-3">
                       <span className="font-medium text-[#111318]">
-                        @acmesaas
+                        @rezacrown
                       </span>
                       <span className="font-mono text-[12px] text-[#878E9E]">
                         Hosted Checkout
@@ -143,20 +143,20 @@ export function DevelopersAndFeesSection() {
                       Includes 0.05 tUSD8 platform fee. 0 tQDAY gas required.
                     </p>
                     <div className="border-t border-[#EAECEE] pt-3 font-mono text-[11px] text-[#878E9E]">
-                      https://kyrin.pay/pay/chg_8f2a9c
+                      https://kyrin.rezacrown.fun/pay/0x8f2a...9c
                     </div>
                   </div>
                 ) : (
                   <pre className="overflow-x-auto font-mono text-[11.5px] leading-[1.65] text-[#111318]">
 {`HTTP/1.1 402 Payment Required
-X-Kyrin-Charge: chg_8f2a9c
-X-Kyrin-Chain: 44005
+PAYMENT-REQUIRED: <base64-json>
 
 {
-  "merchant": "@acmesaas",
+  "scheme": "kyrin-vault-eip712-v1",
+  "network": "eip155:44005",
+  "merchantHandle": "rezacrown",
   "subtotal": "10000000",
-  "platformFeeBps": 50,
-  "token": "tUSD8",
+  "platformFee": "50000",
   "settlement": "CardVault"
 }`}
                   </pre>

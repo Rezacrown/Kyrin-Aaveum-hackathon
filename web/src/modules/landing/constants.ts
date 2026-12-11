@@ -197,33 +197,35 @@ export const ARCHITECTURE_PILLARS: ArchitecturePillar[] = [
 export const DEVELOPER_CODE_TABS: CodeTab[] = [
   {
     id: "typescript",
-    label: "TypeScript SDK",
+    label: "TypeScript",
     filename: "create-charge.ts",
-    code: `import { KyrinClient } from "@kyrin/sdk";
-
-const kyrin = new KyrinClient({ apiKey: process.env.KYRIN_MERCHANT_KEY });
-
-const charge = await kyrin.charges.create({
-  amount: "10.00",
-  currency: "tUSD8",
-  description: "Pro API Credits (10k calls)",
-  merchantHandle: "@acmesaas",
+    code: `const res = await fetch("https://kyrin.rezacrown.fun/api/v1/charges", {
+  method: "POST",
+  headers: {
+    Authorization: \`Bearer \${process.env.KYRIN_API_KEY}\`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    chainId: 44005,
+    amountBaseUnits: "10000000", // 10.00 tUSD8 (6 decimals)
+    description: "Pro API Credits (10k calls)",
+    expiresInSeconds: 900,
+  }),
 });
 
-// Serves humans at charge.checkoutUrl
-// Serves AI agents automatically via HTTP 402 quote
-console.log(charge.checkoutUrl, charge.x402Quote);`,
+// Returns signed ChargeQuote, Hosted Checkout URL, and x402 payload
+const { checkoutUrl, x402 } = await res.json();`,
   },
   {
     id: "curl",
     label: "HTTP API",
     filename: "POST /api/v1/charges",
-    code: `curl -X POST https://api.kyrin.pay/api/v1/charges \\
-  -H "Authorization: Bearer kyrin_live_..." \\
+    code: `curl -X POST https://kyrin.rezacrown.fun/api/v1/charges \\
+  -H "Authorization: Bearer kyrin_sk_..." \\
   -H "Content-Type: application/json" \\
   -d '{
-    "amount": "10.00",
-    "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
+    "chainId": 44005,
+    "amountBaseUnits": "10000000",
     "description": "Pro API Credits",
     "expiresInSeconds": 900
   }'`,
@@ -231,18 +233,18 @@ console.log(charge.checkoutUrl, charge.x402Quote);`,
   {
     id: "agent",
     label: "Agent x402",
-    filename: "agent-pay.ts",
-    code: `import { fetchWithKyrinCard } from "@kyrin/agent";
+    filename: "examples/src/agent-x402.ts",
+    code: `import { buildCardSpendIntentTypedData, decodePaymentRequired, encodePaymentSignature, X402_HEADERS } from "@kyrin/core";
 
-// Scoped key holds 0 tUSD8 and 0 tQDAY
-const res = await fetchWithKyrinCard("https://api.datafeed.xyz/v1/quote", {
-  agentKey: process.env.KYRIN_AGENT_KEY,
-  cardId: "card_0x8814",
-  maxFeeBps: 50, // binds maxFee in EIP-712 CardSpendIntent
-});
+// 1. Probe API -> reads HTTP 402 PAYMENT-REQUIRED quote
+const res402 = await fetch(process.env.KYRIN_TARGET_URL!);
+const pr = decodePaymentRequired(res402.headers.get(X402_HEADERS.PAYMENT_REQUIRED)!);
 
-// Handles HTTP 402 -> signs intent -> settles -> returns 200 OK
-const payload = await res.json();`,
+// 2. Sign EIP-712 CardSpendIntent with zero-balance KYRIN_AGENT_KEY
+const sig = await agentAccount.signTypedData(buildCardSpendIntentTypedData({ ...intentArgs }));
+const paid = await fetch(process.env.KYRIN_TARGET_URL!, {
+  headers: { [X402_HEADERS.PAYMENT_SIGNATURE]: encodePaymentSignature({ ...pr, cardSignature: sig }) },
+});`,
   },
 ];
 

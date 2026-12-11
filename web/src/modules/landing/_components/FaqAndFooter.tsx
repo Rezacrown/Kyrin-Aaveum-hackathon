@@ -94,13 +94,19 @@ export function ClosingAndFooter() {
             </span>
           </h2>
           <p className="mx-auto mt-5 max-w-[500px] text-[16px] leading-[1.6] text-[#4F5666]">
-            Programmable virtual cards and merchant settlement on QDay. Inspect
-            the setup docs or review the open specification on GitHub.
+            Stablecoin virtual cards for teams and AI agents on QDay Aevum.
+            Inspect the architecture diagrams or review the open specification on GitHub.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
             <Button asChild variant="charcoal" size="lg">
-              <Link href="/docs">Read Aevum docs</Link>
+              <a
+                href="https://github.com/Rezacrown/Kyrin-Aaveum-hackathon#architecture--visual-diagrams"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Read Architecture Docs
+              </a>
             </Button>
             <Button asChild variant="outline" size="lg">
               <a
@@ -130,7 +136,7 @@ export function ClosingAndFooter() {
                 </span>
               </Link>
               <p className="mt-3.5 max-w-[320px] text-[14px] leading-[1.6] text-[#4F5666]">
-                Programmable virtual cards and merchant settlement on QDay.
+                Stablecoin virtual cards for teams and AI agents on QDay Aevum.
               </p>
               <p className="mt-5 font-mono text-[12px] text-[#878E9E]">
                 Non-custodial CardVault · Shanghai EVM · tUSD8

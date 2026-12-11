@@ -3,8 +3,8 @@
 import { useState } from "react";
 
 export function BentoShowcaseSection() {
-  const [merchantHandle, setMerchantHandle] = useState("acmesaas");
-  const cleanHandle = merchantHandle.trim() || "acmesaas";
+  const [merchantHandle, setMerchantHandle] = useState("rezacrown");
+  const cleanHandle = merchantHandle.trim() || "rezacrown";
 
   return (
     <section
@@ -49,7 +49,7 @@ export function BentoShowcaseSection() {
                   htmlFor="bento-handle-input"
                   className="mt-4 inline-flex items-center border-b border-[#D5DBE3] pb-1.5 font-mono text-[13px] transition-colors focus-within:border-[#111318]"
                 >
-                  <span className="text-[#878E9E]">kyrin.pay/@</span>
+                  <span className="text-[#878E9E]">kyrin.rezacrown.fun · @</span>
                   <input
                     id="bento-handle-input"
                     type="text"
@@ -59,7 +59,7 @@ export function BentoShowcaseSection() {
                         e.target.value.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 18)
                       )
                     }
-                    placeholder="acmesaas"
+                    placeholder="rezacrown"
                     aria-label="Preview verified merchant handle"
                     className="w-32 bg-transparent font-mono text-[13px] font-medium text-[#111318] focus:outline-none"
                   />
@@ -275,10 +275,10 @@ export function BentoShowcaseSection() {
                   </tr>
                   <tr className="bg-white">
                     <td className="whitespace-nowrap px-4 py-3 text-[#111318]">
-                      @datafeed
+                      @{cleanHandle}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-[#4F5666]">
-                      Agent · 8814
+                      Agent · 2869
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 font-medium text-[#15803D]">
                       SETTLED
@@ -289,13 +289,13 @@ export function BentoShowcaseSection() {
                   </tr>
                   <tr className="bg-[#FAFAFA]">
                     <td className="whitespace-nowrap px-4 py-3 text-[#111318]">
-                      @unlisted-api
+                      @unknown-api
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-[#4F5666]">
-                      Agent · 8814
+                      Agent · 2869
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 font-medium text-[#B91C1C]">
-                      DECLINED · Daily cap
+                      DECLINED · DailyLimitExceeded
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-[#878E9E]">
                       0.00 tUSD8
