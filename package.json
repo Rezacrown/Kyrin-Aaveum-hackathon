@@ -2,7 +2,7 @@
   "name": "aevum-starter-kit",
   "version": "0.1.0",
   "private": true,
-  "description": "Starter kit for building on QDay Aevum testnet: Foundry contracts, a Next.js app and TypeScript examples.",
+  "description": "Kyrin — Virtual cards for humans & AI agents on QDay Aevum (Chain 44005): pooled tUSD8 Treasury, on-chain spend limits, @handle CoP, and gasless HTTP 402 checkout.",
   "license": "MIT",
   "packageManager": "pnpm@10.8.1",
   "engines": {

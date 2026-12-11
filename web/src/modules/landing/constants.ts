@@ -322,19 +322,19 @@ export const FOOTER_COLUMNS = [
   {
     heading: "App",
     links: [
-      { label: "Wallet", href: "/wallet" },
-      { label: "Merchant Console", href: "/merchant" },
-      { label: "Money Flow", href: "/activity" },
-      { label: "Demo Checkout", href: "/pay/chg_demo_pro_api" },
+      { label: "Overview & Treasury", href: "/overview" },
+      { label: "Virtual Cards", href: "/cards" },
+      { label: "AI Agents (x402)", href: "/agents" },
+      { label: "Payment Links", href: "/merchant/charges" },
     ],
   },
   {
     heading: "Developers",
     links: [
       { label: "Charge API", href: "#developers" },
-      { label: "Aevum setup docs", href: "/docs" },
+      { label: "Merchant Console", href: "/merchant" },
       {
-        label: "GitHub repository",
+        label: "GitHub Repository",
         href: "https://github.com/Rezacrown/Kyrin-Aaveum-hackathon",
         external: true,
       },
@@ -344,8 +344,8 @@ export const FOOTER_COLUMNS = [
     heading: "Network",
     links: [
       {
-        label: "QDay Aevum (44005)",
-        href: "https://explorer-test.qday.info",
+        label: "CardVault (44005)",
+        href: "https://explorer-test.qday.info/address/0x4ee7A7f447cB429C3E183A642Db35B04538a5f62#code",
         external: true,
       },
       {
