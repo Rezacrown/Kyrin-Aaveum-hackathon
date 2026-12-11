@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "agent-x402": "tsx --env-file-if-exists=.env src/agent-x402.ts",
     "check-setup": "tsx --env-file-if-exists=.env src/check-setup.ts",
     "pay-gasless": "tsx --env-file-if-exists=.env src/pay-gasless.ts",
     "read-payments": "tsx --env-file-if-exists=.env src/read-payments.ts",
@@ -12,6 +13,7 @@
   },
   "dependencies": {
     "@aevum-kit/aevum": "workspace:*",
+    "@kyrin/core": "workspace:*",
     "viem": "2.57.12"
   },
   "devDependencies": {

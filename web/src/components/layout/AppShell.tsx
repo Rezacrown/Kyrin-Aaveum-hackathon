@@ -88,6 +88,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 collapsed={false}
                 onNavigate={() => setMobileOpen(false)}
                 session={session}
+                chainId={treasury.chainId}
                 hydrated={hydrated}
                 onSignIn={() => void signIn("email")}
                 onSignOut={() => void signOut()}
@@ -110,6 +111,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               collapsed={collapsed}
               onToggleCollapse={() => setCollapsed((c) => !c)}
               session={session}
+              chainId={treasury.chainId}
               hydrated={hydrated}
               onSignIn={() => void signIn("email")}
               onSignOut={() => void signOut()}
@@ -143,7 +145,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Link>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-[#EAECEE] bg-[#FAFAFA] px-2.5 py-1 font-mono text-[10.5px] text-[#4F5666]">
                     <KyrinNetworkMark networkId="qday-aevum" size={15} />
-                    <span>QDay Aevum · 0 Gas</span>
+                    <span>
+                      {treasury.chainId === 31337
+                        ? "Local Hardhat · 0 Gas"
+                        : "QDay Aevum · 0 Gas"}
+                    </span>
                   </span>
                 </div>
               </div>

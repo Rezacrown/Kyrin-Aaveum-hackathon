@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KyrinMerchantIcon } from "@/components/icons/KyrinIcons";
 import { KyrinPlusIcon } from "@/components/icons/KyrinUiIcons";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,18 @@ export function MerchantOnboardingCard({
   const [payoutAddress, setPayoutAddress] = useState(defaultPayoutAddress);
   const [webhookUrl, setWebhookUrl] = useState("https://api.kafeshop.dev/webhooks/kyrin");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (
+      defaultPayoutAddress &&
+      defaultPayoutAddress !== "0x0000000000000000000000000000000000000000" &&
+      (!payoutAddress ||
+        payoutAddress === "0x0000000000000000000000000000000000000000")
+    ) {
+      setPayoutAddress(defaultPayoutAddress);
+    }
+  }, [defaultPayoutAddress, payoutAddress]);
 
   if (merchant) {
     return (
@@ -82,6 +94,7 @@ export function MerchantOnboardingCard({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitError(null);
     const parsed = registerMerchantSchema.safeParse({
       handle,
       payoutAddress,
@@ -92,7 +105,13 @@ export function MerchantOnboardingCard({
       return;
     }
     setErrors({});
-    await onRegister(parsed.data);
+    try {
+      await onRegister(parsed.data);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Merchant registration failed."
+      );
+    }
   };
 
   return (
@@ -164,6 +183,15 @@ export function MerchantOnboardingCard({
             hasError={Boolean(errors.webhookUrl)}
           />
         </FormField>
+
+        {submitError && (
+          <p
+            role="alert"
+            className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-[12.5px] text-[#B91C1C]"
+          >
+            {submitError}
+          </p>
+        )}
 
         <div className="pt-2">
           <Button type="submit" variant="charcoal" disabled={busy}>

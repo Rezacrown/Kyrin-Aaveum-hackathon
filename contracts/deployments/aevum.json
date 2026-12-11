@@ -1,0 +1,26 @@
+{
+  "network": "aevum",
+  "chainId": 44005,
+  "deployedAt": "2026-12-11T01:35:41.786Z",
+  "deployBlock": 5374079,
+  "deployer": "0x2d05c3f17c4436B7A0dc91FE318ce3Cb7b44A988",
+  "initialOwner": "0x2d05c3f17c4436B7A0dc91FE318ce3Cb7b44A988",
+  "feeRecipient": "0x2d05c3f17c4436B7A0dc91FE318ce3Cb7b44A988",
+  "mockTokenDeployed": false,
+  "contracts": {
+    "tUSD8": "0x456569838f1d43009A91ebA4263147Afd7233483",
+    "ECDSAVerifier": "0xccE3f74cD7bF49EDAecb73265A634DefeBD5f612",
+    "MerchantRegistry": "0xbE7dBebbF265F79eBFaEFDA4892b50CacF4e7B19",
+    "CardVault": "0x4ee7A7f447cB429C3E183A642Db35B04538a5f62",
+    "settlementRouter": "0x0000000000000000000000000000000000000000"
+  },
+  "txHashes": {
+    "ECDSAVerifier": "0xaa740338409160bb234287573ab4d725b5040cfd97d9a8c3a677fe9991b44069",
+    "MerchantRegistry": "0xff0a750e8c6c7ba489b4d840e9b0290caeb40fee790f93af2a80435a5a3c7793",
+    "CardVault": "0xa4f9fa709ba753714d23669a64839d5cc71f88393a7d50d8895e89392dcdf20f"
+  },
+  "config": {
+    "feeBps": 50,
+    "maxFeeBps": 500
+  }
+}

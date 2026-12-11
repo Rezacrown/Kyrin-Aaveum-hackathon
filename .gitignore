@@ -8,10 +8,10 @@ next-env.d.ts
 !.env.example
 !**/.env.example
 
-# foundry
-contracts/out/
+# hardhat
+contracts/artifacts/
 contracts/cache/
-# deployment logs (keep local runs out; `git add -f` the Aevum 44005 one if you want it in your repo)
-contracts/broadcast/
+# deployment logs (keep local runs out; commit Aevum 44005 deployments in contracts/deployments/aevum.json)
+contracts/deployments/localhost.json
 
 .DS_Store

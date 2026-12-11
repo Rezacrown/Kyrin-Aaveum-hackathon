@@ -1,0 +1,41 @@
+{
+  "name": "@kyrin/core",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Shared Kyrin EVM chains, generated Hardhat ABIs, EIP-712/EIP-3009 builders, x402 schemas, Drizzle PostgreSQL schema, and Hybrid Money Flow Indexer.",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./db": {
+      "types": "./src/db/index.ts",
+      "default": "./src/db/index.ts"
+    },
+    "./indexer": {
+      "types": "./src/indexer.ts",
+      "default": "./src/indexer.ts"
+    }
+  },
+  "scripts": {
+    "sync-abis": "node scripts/sync-abis.mjs",
+    "db:generate": "drizzle-kit generate",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1",
+    "viem": "2.57.12",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

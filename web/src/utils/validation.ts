@@ -98,6 +98,14 @@ export const issueCardSchema = z
       });
     }
 
+    if (perTx > 0n && total > 0n && total < perTx) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["totalLimit"],
+        message: "Total cap must be >= max per transaction.",
+      });
+    }
+
     if (data.allowlistEnabled) {
       const handles = (data.merchantAllowlistRaw ?? "")
         .split(",")

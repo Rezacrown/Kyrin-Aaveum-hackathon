@@ -55,8 +55,11 @@ export function ChargeSummaryCard({ charge }: ChargeSummaryCardProps) {
           {charge.description}
         </h1>
 
-        <p className="mt-2 font-mono text-[11.5px] text-[#878E9E]">
-          ChargeQuote #{charge.chargeId}
+        <p
+          title={charge.chargeId}
+          className="mt-2 truncate font-mono text-[11.5px] text-[#878E9E]"
+        >
+          ChargeQuote #{shortenHex(charge.chargeId, 10, 6)}
         </p>
       </div>
 

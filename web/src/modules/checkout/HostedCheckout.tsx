@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonBlock } from "@/components/ui/skeleton";
+import { isLiveModeEnabled } from "@/services/client/kyrinService";
 import { CardSelectorPanel } from "./_components/CardSelectorPanel";
 import { ChargeSummaryCard } from "./_components/ChargeSummaryCard";
 import { CheckoutShell } from "./_components/CheckoutShell";
@@ -11,6 +12,7 @@ import { SettlementReceiptCard } from "./_components/SettlementReceiptCard";
 import { useHostedCheckout } from "./_hooks/useHostedCheckout";
 
 export function HostedCheckout({ chargeId }: { chargeId: string }) {
+  const liveMode = isLiveModeEnabled();
   const {
     hydrated,
     fetching,
@@ -45,14 +47,20 @@ export function HostedCheckout({ chargeId }: { chargeId: string }) {
           illustration="/brand/illustrations/guardrails.png"
           illustrationAlt="Editorial illustration of Kyrin shield guardrails"
           title="Charge not found"
-          description={`No ChargeQuote exists for ${chargeId} in this browser session. Create one in Merchant Console or test one of the seeded demo checkouts.`}
+          description={
+            liveMode
+              ? `No ChargeQuote exists for ${chargeId} on this network. Create a Payment Link in the Merchant Console to generate a live checkout URL.`
+              : `No ChargeQuote exists for ${chargeId} in this browser session. Create one in Merchant Console or test one of the seeded demo checkouts.`
+          }
           action={
             <div className="flex flex-wrap justify-center gap-3">
-              <Button asChild variant="charcoal">
-                <Link href="/pay/chg_demo_pro_api">Open Demo Charge (10.05)</Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href="/merchant">Go to Merchant Console</Link>
+              {!liveMode && (
+                <Button asChild variant="charcoal">
+                  <Link href="/pay/chg_demo_pro_api">Open Demo Charge (10.05)</Link>
+                </Button>
+              )}
+              <Button asChild variant={liveMode ? "charcoal" : "outline"}>
+                <Link href="/merchant/charges">Go to Merchant Payment Links</Link>
               </Button>
             </div>
           }
@@ -85,29 +93,31 @@ export function HostedCheckout({ chargeId }: { chargeId: string }) {
         )}
       </div>
 
-      {/* Reviewer Demo Switcher between happy-path 10.05 and over-limit 40.20 Charge */}
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#EAECEE] pt-5 text-[12.5px] text-[#4F5666]">
-        <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#878E9E]">
-          Phase 1 Demo Presets
-        </span>
-        <div className="flex flex-wrap items-center gap-3 font-mono text-[12px]">
-          <Link
-            href="/pay/chg_demo_pro_api"
-            className="underline underline-offset-4 hover:text-[#111318]"
-          >
-            Happy Path (10.00 + 0.05 fee)
-          </Link>
-          <span aria-hidden="true" className="text-[#D5DBE3]">
-            ·
+      {/* Demo mode switcher between happy-path 10.05 and over-limit 40.20 Charge */}
+      {!liveMode && (
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#EAECEE] pt-5 text-[12.5px] text-[#4F5666]">
+          <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#878E9E]">
+            Demo Presets
           </span>
-          <Link
-            href="/pay/chg_demo_enterprise"
-            className="underline underline-offset-4 hover:text-[#111318]"
-          >
-            Over-Cap Test (40.00 + 0.20 fee)
-          </Link>
+          <div className="flex flex-wrap items-center gap-3 font-mono text-[12px]">
+            <Link
+              href="/pay/chg_demo_pro_api"
+              className="underline underline-offset-4 hover:text-[#111318]"
+            >
+              Happy Path (10.00 + 0.05 fee)
+            </Link>
+            <span aria-hidden="true" className="text-[#D5DBE3]">
+              ·
+            </span>
+            <Link
+              href="/pay/chg_demo_enterprise"
+              className="underline underline-offset-4 hover:text-[#111318]"
+            >
+              Over-Cap Test (40.00 + 0.20 fee)
+            </Link>
+          </div>
         </div>
-      </div>
+      )}
     </CheckoutShell>
   );
 }

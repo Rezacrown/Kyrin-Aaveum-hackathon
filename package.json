@@ -14,7 +14,12 @@
     "start": "pnpm --filter web start",
     "typecheck": "pnpm -r typecheck",
     "example": "pnpm --filter examples run",
-    "check:shanghai": "node tools/check-shanghai.mjs contracts/out"
+    "contracts:compile": "pnpm --filter contracts compile",
+    "contracts:test": "pnpm --filter contracts test",
+    "check:shanghai": "node tools/check-shanghai.mjs contracts/artifacts/src",
+    "e2e:local": "pnpm --filter examples exec tsx ../scripts/e2e-local.ts",
+    "deploy:aevum": "pnpm --filter examples exec tsx --env-file-if-exists=../.env ../scripts/deploy-and-verify-aevum.ts",
+    "e2e:aevum": "pnpm --filter examples exec tsx --env-file-if-exists=../.env ../scripts/e2e-live-aevum.ts"
   },
   "pnpm": {
     "overrides": {

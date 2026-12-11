@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { KyrinLogoMark } from "@/components/ui/KyrinLogo";
 import { cn } from "@/lib/cn";
+import { isLiveModeEnabled } from "@/services/client/kyrinService";
 import type { SessionUser } from "@/types/kyrin";
 import { shortenHex } from "@/utils/currency";
 import { SIDEBAR_GROUPS } from "./sidebarConfig";
@@ -69,6 +70,7 @@ interface SidebarNavProps {
   onToggleCollapse?: () => void;
   onNavigate?: () => void;
   session: SessionUser;
+  chainId: number;
   hydrated: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
@@ -81,12 +83,15 @@ export function SidebarNav({
   onToggleCollapse,
   onNavigate,
   session,
+  chainId,
   hydrated,
   onSignIn,
   onSignOut,
   onResetDemo,
 }: SidebarNavProps) {
   const [merchantExpanded, setMerchantExpanded] = React.useState(true);
+  const networkSubtitle =
+    chainId === 31337 ? "Local Hardhat · 31337" : `QDay Aevum · ${chainId}`;
 
   const isItemActive = (href: string) => {
     if (href === "/merchant") return pathname === "/merchant";
@@ -117,7 +122,7 @@ export function SidebarNav({
                   kyrin
                 </span>
                 <span className="block font-mono text-[9.5px] text-[#6B7280]">
-                  QDay Aevum · 44005
+                  {networkSubtitle}
                 </span>
               </div>
             )}
@@ -232,14 +237,16 @@ export function SidebarNav({
       <div className="mt-4 space-y-2 border-t border-[#E6E9EE] pt-3">
         {!collapsed && (
           <div className="space-y-0.5 px-1">
-            <Link
-              href="/pay/chg_demo_pro_api"
-              onClick={onNavigate}
-              className="flex items-center justify-between rounded-xl px-2.5 py-1.5 text-[12.5px] text-[#4F5666] transition-colors hover:bg-white hover:text-[#111318]"
-            >
-              <span>Hosted Checkout Demo</span>
-              <KyrinExternalIcon size={13} className="text-[#878E9E]" />
-            </Link>
+            {!isLiveModeEnabled() && (
+              <Link
+                href="/pay/chg_demo_pro_api"
+                onClick={onNavigate}
+                className="flex items-center justify-between rounded-xl px-2.5 py-1.5 text-[12.5px] text-[#4F5666] transition-colors hover:bg-white hover:text-[#111318]"
+              >
+                <span>Hosted Checkout Demo</span>
+                <KyrinExternalIcon size={13} className="text-[#878E9E]" />
+              </Link>
+            )}
             <Link
               href="/"
               onClick={onNavigate}
@@ -291,7 +298,11 @@ export function SidebarNav({
             <DropdownMenuContent side="top" align="start" className="w-60">
               <DropdownMenuLabel className="pb-2">
                 <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-[#878E9E]">
-                  Privy Session (Phase 1 Mock)
+                  {chainId === 31337
+                    ? "Local Hardhat Session"
+                    : isLiveModeEnabled()
+                      ? "Privy Session"
+                      : "Privy Session (Demo Mode)"}
                 </p>
                 <p className="mt-0.5 truncate text-[13px] font-medium text-[#111318]">
                   {session.identifier}
@@ -300,14 +311,18 @@ export function SidebarNav({
                   {shortenHex(session.ownerAddress, 6, 4)} · Gas sponsored
                 </p>
               </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => onResetDemo("seeded")}>
-                <KyrinRefreshIcon size={14} className="text-[#4F5666]" />
-                <span>Reset seeded demo (14 cards)</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onResetDemo("empty")}>
-                <span className="pl-5 text-[#4F5666]">Switch to empty state</span>
-              </DropdownMenuItem>
+              {!isLiveModeEnabled() && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => onResetDemo("seeded")}>
+                    <KyrinRefreshIcon size={14} className="text-[#4F5666]" />
+                    <span>Reset seeded demo (14 cards)</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => onResetDemo("empty")}>
+                    <span className="pl-5 text-[#4F5666]">Switch to empty state</span>
+                  </DropdownMenuItem>
+                </>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onSelect={onSignOut}
