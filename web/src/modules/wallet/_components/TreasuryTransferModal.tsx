@@ -141,7 +141,7 @@ export function TreasuryTransferModal({
         {submitError && (
           <p
             role="alert"
-            className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-[12.5px] text-[#B91C1C]"
+            className="break-words [overflow-wrap:anywhere] rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-[12.5px] text-[#B91C1C]"
           >
             {submitError}
           </p>
@@ -153,7 +153,7 @@ export function TreasuryTransferModal({
           </Button>
           <Button type="submit" variant="charcoal" disabled={busy}>
             {busy
-              ? "Signing EIP-712..."
+              ? "Signing & Submitting..."
               : isDeposit
                 ? "Sign & Deposit (0 tQDAY)"
                 : "Sign & Withdraw"}

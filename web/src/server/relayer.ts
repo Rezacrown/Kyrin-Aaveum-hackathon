@@ -16,7 +16,6 @@ import {
   type WalletClient,
 } from "viem";
 import {
-  nonceManager,
   privateKeyToAccount,
   type PrivateKeyAccount,
 } from "viem/accounts";
@@ -158,9 +157,36 @@ function recordRelayerTxSent(): void {
   state.count += 1;
 }
 
+declare global {
+  // eslint-disable-next-line no-var
+  var __kyrinRelayerQueue: Map<string, Promise<unknown>> | undefined;
+}
+
+async function runSerializedForRelayer<T>(
+  queueKey: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  if (!globalThis.__kyrinRelayerQueue) {
+    globalThis.__kyrinRelayerQueue = new Map();
+  }
+  const queues = globalThis.__kyrinRelayerQueue;
+  const prev = queues.get(queueKey) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(fn);
+  queues.set(queueKey, next);
+  try {
+    return await next;
+  } finally {
+    if (queues.get(queueKey) === next) {
+      queues.delete(queueKey);
+    }
+  }
+}
+
 /**
- * Lazily instantiates and caches the Relayer PrivateKeyAccount (with viem nonceManager)
- * and WalletClient. Strictly refuses public Hardhat/Anvil default keys whenever chainId !== 31337.
+ * Lazily instantiates and caches the Relayer PrivateKeyAccount and WalletClient.
+ * Uses fresh on-chain `latest` nonces inside a per-relayer mutex queue so a dropped
+ * or timed-out testnet tx can NEVER permanently poison future nonces.
+ * Strictly refuses public Hardhat/Anvil default keys whenever chainId !== 31337.
  */
 export function getRelayerSigner(config: KyrinServerConfig): CachedRelayerEntry {
   if (!config.relayerPrivateKey) {
@@ -177,9 +203,7 @@ export function getRelayerSigner(config: KyrinServerConfig): CachedRelayerEntry 
 
   let entry = globalThis.__kyrinRelayerCache.get(cacheKey);
   if (!entry) {
-    const account = privateKeyToAccount(config.relayerPrivateKey, {
-      nonceManager,
-    });
+    const account = privateKeyToAccount(config.relayerPrivateKey);
     const baseChain = getChainById(config.chainId);
     const chain = {
       ...baseChain,
@@ -189,7 +213,7 @@ export function getRelayerSigner(config: KyrinServerConfig): CachedRelayerEntry 
     const walletClient = createWalletClient({
       account,
       chain,
-      transport: http(config.rpcUrl, { timeout: 15_000 }),
+      transport: http(config.rpcUrl, { timeout: 20_000 }),
     });
     entry = { account, walletClient };
     globalThis.__kyrinRelayerCache.set(cacheKey, entry);
@@ -226,80 +250,144 @@ export async function simulateAndSubmitRelayerTx<
   const { account, walletClient } = getRelayerSigner(params.config);
   assertDailyRelayerLimit(params.config);
 
-  let sim: { result: unknown; request: { gas?: bigint } };
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    sim = (await params.publicClient.simulateContract({
-      account,
-      address: params.address,
-      abi: params.abi,
-      functionName: params.functionName,
-      args: params.args,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any)) as unknown as { result: unknown; request: { gas?: bigint } };
-  } catch (err) {
-    if (err instanceof BaseError && /insufficient funds/i.test(err.message)) {
-      throw new GatewayHttpError(
-        503,
-        "Gasless relayer wallet has insufficient native gas.",
-        { code: "RelayerInsufficientGas" },
-      );
-    }
-    const decoded = decodeKyrinError(err, {
-      tokenSymbol: params.tokenSymbol ?? "tUSD8",
-      tokenDecimals: 6,
-    });
-    throw new GatewayHttpError(400, decoded.reasonHuman, {
-      code: decoded.errorCode,
-      extra: { errorCode: decoded.errorCode },
-    });
-  }
+  const queueKey = `${params.config.chainId}:${account.address.toLowerCase()}`;
 
-  let txHash: Hex;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    txHash = await walletClient.writeContract({
-      account,
-      chain: walletClient.chain,
-      address: params.address,
-      abi: params.abi,
-      functionName: params.functionName,
-      args: params.args,
-      ...(sim.request.gas ? { gas: sim.request.gas } : {}),
-      type: "legacy",
+  return runSerializedForRelayer(queueKey, async () => {
+    let sim: { result: unknown; request: { gas?: bigint } };
+    try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any);
-    recordRelayerTxSent();
-  } catch (err) {
-    if (err instanceof BaseError && /insufficient funds/i.test(err.message)) {
-      throw new GatewayHttpError(
-        503,
-        "Gasless relayer wallet has insufficient native gas.",
-        { code: "RelayerInsufficientGas" },
-      );
+      sim = (await params.publicClient.simulateContract({
+        account,
+        address: params.address,
+        abi: params.abi,
+        functionName: params.functionName,
+        args: params.args,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any)) as unknown as { result: unknown; request: { gas?: bigint } };
+    } catch (err) {
+      if (err instanceof BaseError && /insufficient funds/i.test(err.message)) {
+        throw new GatewayHttpError(
+          503,
+          "Gasless relayer wallet has insufficient native gas.",
+          { code: "RelayerInsufficientGas" },
+        );
+      }
+      const decoded = decodeKyrinError(err, {
+        tokenSymbol: params.tokenSymbol ?? "tUSD8",
+        tokenDecimals: 6,
+      });
+      throw new GatewayHttpError(400, decoded.reasonHuman, {
+        code: decoded.errorCode,
+        extra: { errorCode: decoded.errorCode },
+      });
     }
-    const decoded = decodeKyrinError(err, {
-      tokenSymbol: params.tokenSymbol ?? "tUSD8",
-      tokenDecimals: 6,
-    });
-    throw new GatewayHttpError(400, decoded.reasonHuman, {
-      code: decoded.errorCode,
-      extra: { errorCode: decoded.errorCode },
-    });
-  }
 
-  const receipt = await params.publicClient.waitForTransactionReceipt({
-    hash: txHash,
+    const isLocal = params.config.chainId === LOCAL_HARDHAT_CHAIN_ID;
+    const [nonce, rpcGasPrice, estimatedGas] = await Promise.all([
+      params.publicClient.getTransactionCount({
+        address: account.address,
+        blockTag: "latest",
+      }),
+      params.publicClient.getGasPrice(),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      params.publicClient
+        .estimateContractGas({
+          account,
+          address: params.address,
+          abi: params.abi,
+          functionName: params.functionName,
+          args: params.args,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        } as any)
+        .catch(() => sim.request.gas),
+    ]);
+
+    const gasWithBuffer = estimatedGas
+      ? (estimatedGas * 125n) / 100n
+      : undefined;
+    const baseGasPrice = isLocal
+      ? rpcGasPrice
+      : (rpcGasPrice * 13n) / 10n > 1_300_000_000n
+        ? (rpcGasPrice * 13n) / 10n
+        : 1_300_000_000n;
+
+    const sendWithGasPrice = async (gasPrice: bigint): Promise<Hex> => {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const hash = await walletClient.writeContract({
+          account,
+          chain: walletClient.chain,
+          address: params.address,
+          abi: params.abi,
+          functionName: params.functionName,
+          args: params.args,
+          nonce,
+          ...(gasWithBuffer ? { gas: gasWithBuffer } : {}),
+          gasPrice,
+          type: "legacy",
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        } as any);
+        recordRelayerTxSent();
+        return hash;
+      } catch (err) {
+        if (err instanceof BaseError && /insufficient funds/i.test(err.message)) {
+          throw new GatewayHttpError(
+            503,
+            "Gasless relayer wallet has insufficient native gas.",
+            { code: "RelayerInsufficientGas" },
+          );
+        }
+        const decoded = decodeKyrinError(err, {
+          tokenSymbol: params.tokenSymbol ?? "tUSD8",
+          tokenDecimals: 6,
+        });
+        throw new GatewayHttpError(400, decoded.reasonHuman, {
+          code: decoded.errorCode,
+          extra: { errorCode: decoded.errorCode },
+        });
+      }
+    };
+
+    let txHash = await sendWithGasPrice(baseGasPrice);
+    let receipt: TransactionReceipt;
+
+    try {
+      receipt = await params.publicClient.waitForTransactionReceipt({
+        hash: txHash,
+        pollingInterval: isLocal ? 250 : 1_500,
+        timeout: isLocal ? 20_000 : 25_000,
+      });
+    } catch (firstWaitErr) {
+      if (isLocal) {
+        throw firstWaitErr;
+      }
+      // Re-submit same nonce with bumped gasPrice (1.6x) in case RPC node dropped the pending tx
+      const bumpedGasPrice = (baseGasPrice * 16n) / 10n;
+      try {
+        txHash = await sendWithGasPrice(bumpedGasPrice);
+        receipt = await params.publicClient.waitForTransactionReceipt({
+          hash: txHash,
+          pollingInterval: 1_500,
+          timeout: 25_000,
+        });
+      } catch {
+        throw new GatewayHttpError(
+          504,
+          `Transaction ${txHash.slice(0, 14)}... was not confirmed in time by the testnet RPC. Please retry.`,
+          { code: "RelayerConfirmationTimeout", extra: { txHash } },
+        );
+      }
+    }
+
+    if (receipt.status !== "success") {
+      throw new GatewayHttpError(400, "On-chain transaction reverted.", {
+        code: "TransactionReverted",
+        extra: { txHash },
+      });
+    }
+
+    return { txHash, receipt, simResult: sim.result };
   });
-
-  if (receipt.status !== "success") {
-    throw new GatewayHttpError(400, "On-chain transaction reverted.", {
-      code: "TransactionReverted",
-      extra: { txHash },
-    });
-  }
-
-  return { txHash, receipt, simResult: sim.result };
 }
 
 export interface ExecuteChargeSettlementParams {
