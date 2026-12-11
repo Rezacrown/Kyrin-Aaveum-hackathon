@@ -361,12 +361,26 @@ export function createLiveKyrinAdapter(): KyrinGatewayAdapter {
       url += `${path.includes("?") ? "&" : "?"}owner=${encodeURIComponent(owner)}`;
     }
 
-    return fetch(url, {
-      method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
-      headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-      cache: "no-store",
-    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 100_000);
+    try {
+      return await fetch(url, {
+        method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
+        headers,
+        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        cache: "no-store",
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (controller.signal.aborted) {
+        throw new Error(
+          "The request timed out after 100s. The testnet may still confirm it; refresh and check before retrying.",
+        );
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async function signCardSpendIntent(params: {

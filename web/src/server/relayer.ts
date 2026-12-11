@@ -845,43 +845,38 @@ export async function executeChargeSettlement(
     return recordDecline(decoded.errorCode, decoded.reasonHuman);
   }
 
-  // 3. Simulation succeeded — broadcast legacy tx & wait for confirmation
-  assertDailyRelayerLimit(config);
-
+  // 3. Simulation succeeded: broadcast through the hardened relayer path
+  // (serialized queue, fresh nonce, gas bump, multi-hash confirmation).
+  void simGas;
   let txHash: Hex;
+  let receipt: TransactionReceipt;
   try {
-    txHash = await walletClient.writeContract({
-      account,
-      chain: walletClient.chain,
+    const submitted = await simulateAndSubmitRelayerTx({
+      config,
+      publicClient,
       address: config.cardVaultAddress,
       abi: cardVaultAbi,
       functionName: "settleCharge",
       args: [quoteTuple, merchantSig, intentTuple, params.cardSignature],
-      ...(simGas ? { gas: simGas } : {}),
-      type: "legacy",
     });
-    recordRelayerTxSent();
+    txHash = submitted.txHash;
+    receipt = submitted.receipt;
   } catch (err) {
-    if (err instanceof BaseError && /insufficient funds/i.test(err.message)) {
-      throw new GatewayHttpError(
-        503,
-        "Gasless relayer wallet has insufficient native gas.",
-        { code: "RelayerInsufficientGas" },
+    if (
+      err instanceof GatewayHttpError &&
+      err.status === 400 &&
+      err.code &&
+      err.code !== "TransactionReverted"
+    ) {
+      return recordDecline(err.code, err.message);
+    }
+    if (err instanceof GatewayHttpError && err.code === "TransactionReverted") {
+      return recordDecline(
+        "TransactionReverted",
+        "Settlement transaction reverted on-chain.",
       );
     }
-    const decoded = decodeKyrinError(err, {
-      tokenSymbol: "tUSD8",
-      tokenDecimals: 6,
-    });
-    return recordDecline(decoded.errorCode, decoded.reasonHuman);
-  }
-
-  const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash });
-  if (receipt.status !== "success") {
-    return recordDecline(
-      "TransactionReverted",
-      "Settlement transaction reverted on-chain.",
-    );
+    throw err;
   }
 
   const txHashLower = txHash.toLowerCase() as Hex;
